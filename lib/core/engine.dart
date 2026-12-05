@@ -1,0 +1,478 @@
+// Pure Dart document engine: placeholders, DOCX, HTML (for PDF).
+// Bangla must be Unicode text; legacy ANSI Bangla fonts are not supported.
+import 'dart:convert';
+import 'package:archive/archive.dart';
+import 'images.dart';
+import 'page_setup.dart';
+
+/// Stands for an image inside paragraph text.
+const imageMark = '\uFFFC';
+
+const latinFont = 'Calibri';
+const banglaFont = 'Nirmala UI'; // ships with Windows
+/// Unicode Bangla fonts offered in the editor. Except Nirmala UI and Vrinda,
+/// they must be installed on the computer.
+const banglaFonts = [
+  'Nirmala UI',
+  'Vrinda',
+  'SolaimanLipi',
+  'Kalpurush',
+  'Nikosh',
+  'Noto Sans Bengali',
+  'Noto Serif Bengali'
+];
+const documentFonts = [
+  'Calibri',
+  'Arial',
+  'Times New Roman',
+  ...banglaFonts
+];
+const _headers = {1: 22.0, 2: 18.0, 3: 14.0};
+const _sizes = {'small': 9.0, 'large': 18.0, 'huge': 24.0};
+final _variable = RegExp(r'\{\{\s*([^{}\n]+?)\s*\}\}');
+
+class Run {
+  Run(this.text, this.attrs);
+  String text;
+  final Map<String, dynamic> attrs;
+}
+
+class Para {
+  Para(this.runs, this.attrs);
+  final List<Run> runs;
+  final Map<String, dynamic> attrs;
+  String get text => runs.map((r) => r.text).join();
+}
+
+/// Converts Quill Delta operations to paragraphs.
+List<Para> parseDelta(List<dynamic> ops) {
+  final result = <Para>[];
+  var runs = <Run>[];
+  for (final op in ops) {
+    final insert = op['insert'];
+    if (insert is Map && insert['image'] is String) {
+      final uri = insert['image'] as String;
+      if (Picture.fromUri(uri) == null) {
+        throw const FormatException(
+            'Only inserted PNG and JPEG images are supported.');
+      }
+      runs.add(Run(imageMark, {'_image': uri}));
+      continue;
+    }
+    if (insert is! String) {
+      throw const FormatException('This content type is not supported.');
+    }
+    final attrs = Map<String, dynamic>.from(op['attributes'] ?? {});
+    final parts = insert.split('\n');
+    for (var i = 0; i < parts.length; i++) {
+      if (i > 0) {
+        result.add(Para(runs, attrs));
+        runs = [];
+      }
+      if (parts[i].isNotEmpty) runs.add(Run(parts[i], attrs));
+    }
+  }
+  if (runs.isNotEmpty) result.add(Para(runs, {}));
+  return result;
+}
+
+/// Converts paragraphs back to Delta operations (used for the preview).
+List<Map<String, dynamic>> toDelta(List<Para> paras) => [
+      for (final p in paras) ...[
+        for (final r in p.runs)
+          if (r.attrs['_image'] != null)
+            {
+              'insert': {'image': r.attrs['_image']}
+            }
+          else
+            {'insert': r.text, if (r.attrs.isNotEmpty) 'attributes': r.attrs},
+        {'insert': '\n', if (p.attrs.isNotEmpty) 'attributes': p.attrs},
+      ],
+      if (paras.isEmpty) {'insert': '\n'},
+    ];
+
+/// Unique placeholder names in order of appearance.
+List<String> findVariables(List<Para> paras) => {
+      for (final p in paras)
+        for (final m in _variable.allMatches(p.text)) m[1]!
+    }.toList();
+
+/// Replaces placeholders, even when split across runs. The value takes the
+/// formatting of the placeholder's first character.
+List<Para> fill(List<Para> paras, Map<String, String> values) {
+  final missing = findVariables(paras)
+      .where((n) => (values[n] ?? '').trim().isEmpty)
+      .toList();
+  if (missing.isNotEmpty) {
+    throw FormatException('Missing values: ${missing.join(', ')}');
+  }
+  return paras.map((para) {
+    final text = para.text;
+    final owner = <Map<String, dynamic>>[
+      for (final r in para.runs)
+        for (var i = 0; i < r.text.length; i++) r.attrs
+    ];
+    final out = <Run>[];
+    void add(String s, Map<String, dynamic> a) {
+      if (out.isNotEmpty && identical(out.last.attrs, a)) {
+        out.last.text += s;
+      } else {
+        out.add(Run(s, a));
+      }
+    }
+
+    // Copies unchanged text in whole slices so surrogate pairs stay intact.
+    void keep(int from, int to) {
+      var start = from;
+      for (var i = from + 1; i <= to; i++) {
+        if (i == to || !identical(owner[i], owner[start])) {
+          add(text.substring(start, i), owner[start]);
+          start = i;
+        }
+      }
+    }
+
+    var pos = 0;
+    for (final m in _variable.allMatches(text)) {
+      keep(pos, m.start);
+      add(values[m[1]]!, owner[m.start]);
+      pos = m.end;
+    }
+    keep(pos, text.length);
+    return Para(out, para.attrs);
+  }).toList();
+}
+
+String _x(String s) => const HtmlEscape()
+    .convert(s.replaceAll(RegExp(r'[\x00-\x08\x0B\x0C\x0E-\x1F]'), ''))
+    .replaceAll('&#47;', '/');
+
+/// Font size in points. Accepts 12, "12", "12pt" and "16px".
+double _size(Map<String, dynamic> a) {
+  final raw = '${a['size']}';
+  final number = double.tryParse(raw.replaceAll(RegExp(r'(pt|px)$'), ''));
+  if (number == null) return _sizes[raw] ?? 12;
+  return raw.endsWith('px') ? number * 0.75 : number;
+}
+
+/// Returns RRGGBB, or null for colour formats we do not understand.
+String? _color(Object? c) {
+  final m = RegExp(r'^#(?:[0-9a-fA-F]{2})?([0-9a-fA-F]{6})$').firstMatch('$c');
+  return m?[1];
+}
+
+String _complexFont(Object? font) =>
+    banglaFonts.contains(font) ? '$font' : banglaFont;
+
+/// Applies heading style to the runs of a heading paragraph (pasted text).
+List<Run> _styled(Para p) {
+  final size = _headers[p.attrs['header']];
+  if (size == null) return p.runs;
+  return [
+    for (final r in p.runs)
+      Run(r.text, {'size': '$size', 'bold': true, ...r.attrs})
+  ];
+}
+
+int _indent(Para p) => ((p.attrs['indent'] as num?)?.toInt() ?? 0).clamp(0, 8);
+
+String? _listKind(Para p) {
+  final list = p.attrs['list'];
+  return list == 'bullet' || list == 'ordered' ? list as String : null;
+}
+
+String _docxRun(Run r) {
+  final a = r.attrs;
+  final half = (_size(a) * 2).round();
+  final font = _x('${a['font'] ?? latinFont}');
+  final p = StringBuffer(
+      '<w:rFonts w:ascii="$font" w:hAnsi="$font" '
+      'w:cs="${_complexFont(a['font'])}"/>');
+  if (a['bold'] == true) p.write('<w:b/><w:bCs/>');
+  if (a['italic'] == true) p.write('<w:i/><w:iCs/>');
+  if (a['strike'] == true) p.write('<w:strike/>');
+  final color = _color(a['color']);
+  if (color != null) p.write('<w:color w:val="$color"/>');
+  p.write('<w:sz w:val="$half"/><w:szCs w:val="$half"/>');
+  if (a['underline'] == true) p.write('<w:u w:val="single"/>');
+  p.write('<w:lang w:val="en-US" w:bidi="bn-BD"/>');
+  String piece(String t) =>
+      t.isEmpty ? '' : '<w:t xml:space="preserve">${_x(t)}</w:t>';
+  final body = r.text
+      .split('\n')
+      .map((line) => line.split('\t').map(piece).join('<w:tab/>'))
+      .join('<w:br/>');
+  return '<w:r><w:rPr>$p</w:rPr>$body</w:r>';
+}
+
+const _aNs = 'http://schemas.openxmlformats.org/drawingml/2006/main';
+const _picNs = 'http://schemas.openxmlformats.org/drawingml/2006/picture';
+
+int _emu(double points) => (points * 12700).round();
+
+String _graphic(String rId, int id, int cx, int cy, {int? alpha}) =>
+    '<wp:docPr id="$id" name="Picture $id"/>'
+    '<a:graphic xmlns:a="$_aNs"><a:graphicData uri="$_picNs">'
+    '<pic:pic xmlns:pic="$_picNs"><pic:nvPicPr>'
+    '<pic:cNvPr id="$id" name="Picture $id"/><pic:cNvPicPr/></pic:nvPicPr>'
+    '<pic:blipFill><a:blip r:embed="$rId">'
+    '${alpha == null ? '' : '<a:alphaModFix amt="$alpha"/>'}'
+    '</a:blip><a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
+    '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="$cx" cy="$cy"/></a:xfrm>'
+    '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>'
+    '</a:graphicData></a:graphic>';
+
+/// One document per entry of [docs]; each starts on a new page.
+List<int> buildDocx(List<List<Para>> docs,
+    [PageSetup setup = const PageSetup()]) {
+  const rel =
+      'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const ns =
+      'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
+      'xmlns:r="$rel" '
+      'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" '
+      'xmlns:v="urn:schemas-microsoft-com:vml" '
+      'xmlns:o="urn:schemas-microsoft-com:office:office"';
+  const wm = 'application/vnd.openxmlformats-officedocument.wordprocessingml';
+  const pkg = 'http://schemas.openxmlformats.org/package/2006';
+  final media = <String, List<int>>{};
+  final imageIds = <String, String>{}; // data URI -> relationship id
+  final imageRels = StringBuffer();
+  var drawings = 0;
+
+  String imageRun(String uri) {
+    final picture = Picture.fromUri(uri)!
+        .fitted(setup.contentWidth, setup.contentHeight);
+    final rId = imageIds.putIfAbsent(uri, () {
+      final n = imageIds.length + 1;
+      final name = 'media/image$n.${picture.extension}';
+      media['word/$name'] = picture.bytes;
+      imageRels.write('<Relationship Id="img$n" Type="$rel/image" '
+          'Target="$name"/>');
+      return 'img$n';
+    });
+    final cx = _emu(picture.width), cy = _emu(picture.height);
+    return '<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">'
+        '<wp:extent cx="$cx" cy="$cy"/>'
+        '${_graphic(rId, ++drawings, cx, cy)}</wp:inline></w:drawing></w:r>';
+  }
+
+  final body = StringBuffer();
+  var orderedLists = 0; // each separate numbered list restarts at 1
+  var inOrdered = false;
+  final after = (setup.spacingAfter * 20).round();
+  for (var d = 0; d < docs.length; d++) {
+    inOrdered = false;
+    for (var i = 0; i < docs[d].length; i++) {
+      final para = docs[d][i];
+      final a = para.attrs;
+      final p = StringBuffer();
+      if (d > 0 && i == 0) p.write('<w:pageBreakBefore/>');
+      final kind = _listKind(para);
+      if (kind == 'ordered' && !inOrdered) orderedLists++;
+      if (kind == 'ordered') inOrdered = true;
+      if (kind == null) inOrdered = false;
+      if (kind != null) {
+        p.write('<w:numPr><w:ilvl w:val="${_indent(para)}"/>'
+            '<w:numId w:val="${kind == 'bullet' ? 1 : 1 + orderedLists}"/>'
+            '</w:numPr>');
+      }
+      final line =
+          (240 * (num.tryParse('${a['line-height']}') ?? 1.0)).round();
+      p.write('<w:spacing w:after="$after" w:line="$line" '
+          'w:lineRule="auto"/>');
+      if (kind == null && _indent(para) > 0) {
+        p.write('<w:ind w:left="${720 * _indent(para)}"/>');
+      }
+      if (const ['center', 'right', 'justify'].contains(a['align'])) {
+        final jc = a['align'] == 'justify' ? 'both' : a['align'];
+        p.write('<w:jc w:val="$jc"/>');
+      }
+      final runs = _styled(para)
+          .map((r) => r.attrs['_image'] != null
+              ? imageRun(r.attrs['_image'] as String)
+              : _docxRun(r))
+          .join();
+      body.write('<w:p><w:pPr>$p</w:pPr>$runs</w:p>');
+    }
+  }
+
+  // Watermark: lives in the page header so that it repeats on every page.
+  var header = '';
+  var headerRels = '';
+  final mark = Picture.fromUri(setup.watermarkImage);
+  if (mark != null) {
+    final w = setup.contentWidth * 0.6;
+    final picture =
+        mark.resized(w).fitted(w, setup.contentHeight * 0.8);
+    final cx = _emu(picture.width), cy = _emu(picture.height);
+    media['word/media/watermark.${picture.extension}'] = picture.bytes;
+    headerRels = '<Relationship Id="wmimg" Type="$rel/image" '
+        'Target="media/watermark.${picture.extension}"/>';
+    header += '<w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" '
+        'distR="0" simplePos="0" relativeHeight="0" behindDoc="1" locked="0" '
+        'layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/>'
+        '<wp:positionH relativeFrom="margin"><wp:align>center</wp:align></wp:positionH>'
+        '<wp:positionV relativeFrom="margin"><wp:align>center</wp:align></wp:positionV>'
+        '<wp:extent cx="$cx" cy="$cy"/><wp:wrapNone/>'
+        '${_graphic('wmimg', 9000, cx, cy, alpha: 15000)}'
+        '</wp:anchor></w:drawing></w:r>';
+  }
+  final text = setup.watermarkText.trim();
+  if (text.isNotEmpty) {
+    final w = (setup.contentWidth * 0.85).round();
+    header += '<w:r><w:pict><v:shapetype id="_x0000_t136" coordsize="21600,21600" '
+        'o:spt="136" path="m0,0l21600,0m0,21600l21600,21600e">'
+        '<v:path textpathok="t"/><v:textpath on="t" fitshape="t"/></v:shapetype>'
+        '<v:shape id="PowerPlusWaterMarkObject" type="#_x0000_t136" '
+        'style="position:absolute;margin-left:0;margin-top:0;width:${w}pt;'
+        'height:${(w / 4).round()}pt;rotation:315;z-index:-251654144;'
+        'mso-position-horizontal:center;mso-position-horizontal-relative:margin;'
+        'mso-position-vertical:center;mso-position-vertical-relative:margin" '
+        'fillcolor="silver" stroked="f"><v:fill opacity=".5"/>'
+        '<v:textpath style="font-family:&quot;$banglaFont&quot;;font-size:1pt" '
+        'string="${_x(text)}"/></v:shape></w:pict></w:r>';
+  }
+
+  String level(String format, int i) {
+    final text = format == 'bullet' ? '•' : '%${i + 1}.';
+    return '<w:lvl w:ilvl="$i"><w:start w:val="1"/>'
+        '<w:numFmt w:val="$format"/><w:lvlText w:val="$text"/>'
+        '<w:pPr><w:ind w:left="${720 * (i + 1)}" w:hanging="360"/></w:pPr>'
+        '</w:lvl>';
+  }
+
+  String abstractNum(int n, String format) =>
+      '<w:abstractNum w:abstractNumId="$n">'
+      '${List.generate(9, (i) => level(format, i)).join()}</w:abstractNum>';
+  final nums = [
+    '<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>',
+    for (var i = 1; i <= orderedLists; i++)
+      '<w:num w:numId="${i + 1}"><w:abstractNumId w:val="1"/>'
+          '<w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/>'
+          '</w:lvlOverride></w:num>',
+  ].join();
+  final (width, height) = setup.twips;
+  int margin(double inches) => (inches * 1440).round();
+  final files = {
+    '[Content_Types].xml': '<Types xmlns="$pkg/content-types">'
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        '<Default Extension="xml" ContentType="application/xml"/>'
+        '<Default Extension="png" ContentType="image/png"/>'
+        '<Default Extension="jpeg" ContentType="image/jpeg"/>'
+        '<Override PartName="/word/document.xml" ContentType="$wm.document.main+xml"/>'
+        '<Override PartName="/word/numbering.xml" ContentType="$wm.numbering+xml"/>'
+        '${header.isEmpty ? '' : '<Override PartName="/word/header1.xml" ContentType="$wm.header+xml"/>'}'
+        '</Types>',
+    '_rels/.rels': '<Relationships xmlns="$pkg/relationships">'
+        '<Relationship Id="rId1" Type="$rel/officeDocument" Target="word/document.xml"/>'
+        '</Relationships>',
+    'word/_rels/document.xml.rels': '<Relationships xmlns="$pkg/relationships">'
+        '<Relationship Id="rId1" Type="$rel/numbering" Target="numbering.xml"/>'
+        '${header.isEmpty ? '' : '<Relationship Id="rId2" Type="$rel/header" Target="header1.xml"/>'}'
+        '$imageRels</Relationships>',
+    'word/numbering.xml': '<w:numbering $ns>'
+        '${abstractNum(0, 'bullet')}${abstractNum(1, 'decimal')}$nums'
+        '</w:numbering>',
+    'word/document.xml': '<w:document $ns><w:body>$body<w:sectPr>'
+        '${header.isEmpty ? '' : '<w:headerReference w:type="default" r:id="rId2"/>'}'
+        '<w:pgSz w:w="$width" w:h="$height"'
+        '${setup.landscape ? ' w:orient="landscape"' : ''}/>'
+        '<w:pgMar w:top="${margin(setup.top)}" w:right="${margin(setup.right)}" '
+        'w:bottom="${margin(setup.bottom)}" w:left="${margin(setup.left)}" '
+        'w:header="360" w:footer="360" w:gutter="0"/>'
+        '</w:sectPr></w:body></w:document>',
+    if (header.isNotEmpty)
+      'word/header1.xml': '<w:hdr $ns><w:p>$header</w:p></w:hdr>',
+    if (headerRels.isNotEmpty)
+      'word/_rels/header1.xml.rels':
+          '<Relationships xmlns="$pkg/relationships">$headerRels</Relationships>',
+  };
+  final zip = Archive();
+  files.forEach((name, xml) {
+    final bytes = utf8.encode(
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>$xml');
+    zip.addFile(ArchiveFile.bytes(name, bytes));
+  });
+  media.forEach(
+      (name, bytes) => zip.addFile(ArchiveFile.bytes(name, bytes)));
+  return ZipEncoder().encodeBytes(zip);
+}
+
+String _htmlRun(Run r, PageSetup setup) {
+  final s = r.attrs;
+  if (s['_image'] != null) {
+    final picture = Picture.fromUri(s['_image'] as String)!
+        .fitted(setup.contentWidth, setup.contentHeight);
+    return '<img src="${picture.uri}" style="width:${picture.width}pt;'
+        'height:${picture.height}pt;vertical-align:bottom">';
+  }
+  final css = StringBuffer(
+      "font-family:'${_x('${s['font'] ?? latinFont}')}',"
+      "'${_complexFont(s['font'])}';"
+      'font-size:${_size(s)}pt;');
+  if (s['bold'] == true) css.write('font-weight:bold;');
+  if (s['italic'] == true) css.write('font-style:italic;');
+  final lines = [
+    if (s['underline'] == true) 'underline',
+    if (s['strike'] == true) 'line-through',
+  ];
+  if (lines.isNotEmpty) css.write('text-decoration:${lines.join(' ')};');
+  final color = _color(s['color']);
+  if (color != null) css.write('color:#$color;');
+  return '<span style="$css">${_x(r.text)}</span>';
+}
+
+String buildHtml(List<List<Para>> docs,
+    [PageSetup setup = const PageSetup()]) {
+  final body = StringBuffer();
+  // Fixed elements are repeated by Edge on every printed page.
+  final mark = Picture.fromUri(setup.watermarkImage);
+  if (mark != null) {
+    body.write('<div class="wm"><img src="${mark.uri}" style="opacity:.15;'
+        'max-width:60%;max-height:80%"></div>');
+  }
+  final text = setup.watermarkText.trim();
+  if (text.isNotEmpty) {
+    final size = (setup.contentWidth * 1.3 / (text.length + 1)).clamp(24, 110);
+    body.write('<div class="wm"><span style="transform:rotate(-45deg);'
+        'font-size:${size}pt;color:rgba(128,128,128,.25);white-space:nowrap">'
+        '${_x(text)}</span></div>');
+  }
+  for (var d = 0; d < docs.length; d++) {
+    body.write(d == 0 ? '<div>' : '<div style="break-before:page">');
+    String? open;
+    for (final para in docs[d]) {
+      final a = para.attrs;
+      final kind = switch (_listKind(para)) {
+        'bullet' => 'ul',
+        'ordered' => 'ol',
+        _ => null
+      };
+      if (kind != open) {
+        if (open != null) body.write('</$open>');
+        if (kind != null) body.write('<$kind>');
+        open = kind;
+      }
+      final inner = _styled(para).map((r) => _htmlRun(r, setup)).join();
+      final tag = kind == null ? 'p' : 'li';
+      final line = 1.2 * (num.tryParse('${a['line-height']}') ?? 1.0);
+      body.write('<$tag style="text-align:${_x('${a['align'] ?? 'left'}')};'
+          'margin-left:${36 * _indent(para)}pt;line-height:$line">'
+          '${inner.isEmpty ? '<br>' : inner}</$tag>');
+    }
+    if (open != null) body.write('</$open>');
+    body.write('</div>');
+  }
+  final (w, h) = setup.twips;
+  return '<!doctype html><meta charset="utf-8"><style>'
+      '@page{size:${w / 20}pt ${h / 20}pt;margin:${setup.top}in '
+      '${setup.right}in ${setup.bottom}in ${setup.left}in}'
+      'body{margin:0}'
+      '.wm{position:fixed;inset:0;display:flex;align-items:center;'
+      'justify-content:center;z-index:-1}'
+      'p,li{margin:0 0 ${setup.spacingAfter}pt;white-space:pre-wrap;'
+      'tab-size:36pt;'
+      "font-family:'$latinFont','$banglaFont';font-size:12pt}"
+      '</style>$body';
+}

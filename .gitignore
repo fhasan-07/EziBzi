@@ -1,0 +1,5 @@
+build/
+.dart_tool/
+*.db
+.flutter-plugins*
+EziBzi output/

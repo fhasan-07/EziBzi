@@ -1,5 +1,7 @@
 name: Build EziBzi for Windows
 on: [push, workflow_dispatch]
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: windows-latest
@@ -17,7 +19,81 @@ jobs:
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - run: flutter test
       - run: flutter build windows --release
+
+      - name: Make installer
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path pubspec.yaml -Pattern '^version:\s*(\d+\.\d+\.\d+)').Matches[0].Groups[1].Value
+          "VERSION=$version" | Out-File $env:GITHUB_ENV -Append
+          $app = 'build/windows/x64/runner/Release'
+          foreach ($dll in 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') {
+            Copy-Item "$env:SystemRoot\System32\$dll" $app -Force
+          }
+          @'
+          [Setup]
+          AppId=EziBzi-fhasan-07
+          AppName=EziBzi
+          AppVersion={#AppVersion}
+          AppPublisher=fhasan-07
+          DefaultDirName={autopf}\EziBzi
+          DisableProgramGroupPage=yes
+          PrivilegesRequired=lowest
+          ArchitecturesAllowed=x64compatible
+          ArchitecturesInstallIn64BitMode=x64compatible
+          OutputDir=dist
+          OutputBaseFilename=EziBzi-Setup-{#AppVersion}
+          UninstallDisplayIcon={app}\ezibzi.exe
+          Compression=lzma2
+          SolidCompression=yes
+          #if FileExists(AddBackslash(SourcePath) + "assets\app_icon.ico")
+          SetupIconFile=assets\app_icon.ico
+          #endif
+
+          [Tasks]
+          Name: desktopicon; Description: "Create a desktop shortcut"
+
+          [Files]
+          Source: "build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
+
+          [Icons]
+          Name: "{autoprograms}\EziBzi"; Filename: "{app}\ezibzi.exe"
+          Name: "{autodesktop}\EziBzi"; Filename: "{app}\ezibzi.exe"; Tasks: desktopicon
+
+          [Run]
+          Filename: "{app}\ezibzi.exe"; Description: "Open EziBzi"; Flags: nowait postinstall skipifsilent
+          '@ | Set-Content installer.iss -Encoding utf8
+
+          function Find-Iscc {
+            Get-Item "$env:ProgramFiles\Inno Setup *\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup *\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          }
+          $iscc = Find-Iscc
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            $iscc = Find-Iscc
+          }
+          if (-not $iscc) { throw 'Inno Setup was not found.' }
+          & $iscc.FullName "/DAppVersion=$version" installer.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Installer build failed.' }
+          Compress-Archive -Path "$app/*" -DestinationPath "dist/EziBzi-$version-portable.zip"
+
       - uses: actions/upload-artifact@v6
         with:
           name: EziBzi-windows
-          path: build/windows/x64/runner/Release
+          path: dist
+
+      - name: Publish release for a new version
+        if: github.ref == 'refs/heads/main'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "v$env:VERSION"
+          $existing = @(gh release list --limit 100 --json tagName --jq '.[].tagName')
+          if ($LASTEXITCODE -ne 0) { throw 'Could not read the releases.' }
+          if ($existing -contains $tag) {
+            Write-Host "$tag is already released. Raise the version in pubspec.yaml for a new one."
+          } else {
+            $files = (Get-ChildItem dist -File).FullName
+            gh release create $tag $files --title "EziBzi $env:VERSION" --generate-notes --target $env:GITHUB_SHA
+            if ($LASTEXITCODE -ne 0) { throw 'Could not create the release.' }
+          }

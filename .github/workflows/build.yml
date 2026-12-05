@@ -4,18 +4,20 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
       - run: flutter create --platforms=windows --project-name ezibzi .
       - run: Remove-Item test/widget_test.dart -ErrorAction SilentlyContinue
       - run: (Get-Content windows/runner/main.cpp) -replace 'L"ezibzi"', 'L"EziBzi"' | Set-Content windows/runner/main.cpp
+      - name: Use own app icon if present
+        run: if (Test-Path assets/app_icon.ico) { Copy-Item assets/app_icon.ico windows/runner/resources/app_icon.ico -Force }
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - run: flutter test
       - run: flutter build windows --release
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: EziBzi-windows
           path: build/windows/x64/runner/Release

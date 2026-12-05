@@ -1,7 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:ezibzi/core/data.dart';
+import 'package:ezibzi/core/docx_import.dart';
 import 'package:ezibzi/core/engine.dart';
+import 'package:ezibzi/core/images.dart';
+import 'package:ezibzi/core/page_setup.dart';
 import 'package:ezibzi/core/names.dart';
 import 'package:ezibzi/core/storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -46,8 +49,45 @@ void main() {
 
   test('builds DOCX and escaped HTML', () {
     final filled = fill(template, sheet.rows[1]);
-    expect(buildDocx(filled).take(2), [0x50, 0x4B]);
-    expect(buildHtml(filled), contains('Zone &lt;2&gt; &amp; 3'));
+    expect(buildDocx([filled]).take(2), [0x50, 0x4B]);
+    expect(buildHtml([filled]), contains('Zone &lt;2&gt; &amp; 3'));
+  });
+
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk'
+      '+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+  test('keeps image, page setup and text through a Word round trip', () {
+    final uri = 'data:image/png;width=90;base64,$png';
+    expect(Picture.fromUri(uri)!.width, 90);
+    final paras = parseDelta([
+      {'insert': 'নাম\t{{Name}} '},
+      {
+        'insert': {'image': uri}
+      },
+      {
+        'insert': '\n',
+        'attributes': {'align': 'center'}
+      },
+    ]);
+    const setup = PageSetup(
+        size: 'Legal', left: 1.5, watermarkText: 'কপি', spacingAfter: 0);
+    final result = importDocx(buildDocx([paras, paras], setup));
+    expect(result.setup.size, 'Legal');
+    expect(result.setup.left, 1.5);
+    expect(result.setup.spacingAfter, 0);
+    final text = result.ops
+        .map((o) => o['insert'])
+        .whereType<String>()
+        .join();
+    expect(text, contains('নাম\t{{Name}}'));
+    expect(result.ops.where((o) => o['insert'] is Map).length, 2);
+    final html = buildHtml([paras, paras], setup);
+    expect(html, contains('break-before:page'));
+    expect(html, contains('কপি'));
+  });
+
+  test('rejects a file that is not a Word document', () {
+    expect(() => importDocx([1, 2, 3]), throwsFormatException);
   });
 
   test('makes safe names and never overwrites', () {

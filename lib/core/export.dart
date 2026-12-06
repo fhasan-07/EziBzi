@@ -1,5 +1,6 @@
 // Writes DOCX and PDF. PDF uses the Microsoft Edge installed with Windows,
 // which shapes Unicode Bangla correctly and embeds the fonts.
+import 'dart:convert';
 import 'dart:io';
 import 'engine.dart';
 import 'names.dart';
@@ -18,7 +19,7 @@ class Exporter {
         'Microsoft Edge was not found, so PDF cannot be created.');
   }
 
-  Future<List<int>> _pdfBytes(List<List<Para>> docs, PageSetup setup) async {
+  Future<List<int>> pdfBytes(List<List<Para>> docs, PageSetup setup) async {
     final edge = _edge();
     final tmp = _tmp ??= await Directory.systemTemp.createTemp('ezibzi');
     final page = File('${tmp.path}\\page.html');
@@ -59,7 +60,7 @@ class Exporter {
     try {
       for (final file in files) {
         await file.writeAsBytes(file.path.endsWith('.pdf')
-            ? await _pdfBytes(docs, setup)
+            ? await pdfBytes(docs, setup)
             : buildDocx(docs, setup));
       }
       return files;
@@ -80,6 +81,9 @@ class Exporter {
     _tmp = null;
   }
 }
+
+int countPdfPages(List<int> pdf) =>
+    RegExp(r'/Type\s*/Page(?![A-Za-z])').allMatches(latin1.decode(pdf)).length;
 
 /// Opens a file or folder with Windows Explorer.
 Future<void> openInWindows(String path) => Process.start('explorer.exe', [path]);

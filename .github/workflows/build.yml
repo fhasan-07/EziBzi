@@ -1,13 +1,17 @@
-name: Build EziBzi for Windows
+name: Build EziBzi for Windows, Android & Linux
 on: [push, workflow_dispatch]
+# The build runs other people's code, so it gets read access only.
 permissions:
-  contents: write
+  contents: read
 jobs:
   build:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: subosito/flutter-action@v2
+        with:
+          persist-credentials: false
+      # Third-party action, fixed to one reviewed version (v2.23.0).
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
         with:
           channel: stable
       - run: flutter create --platforms=windows --project-name ezibzi .
@@ -80,20 +84,40 @@ jobs:
         with:
           name: EziBzi-windows
           path: dist
+      # Records the exact package versions used in this build.
+      - uses: actions/upload-artifact@v6
+        with:
+          name: package-versions
+          path: pubspec.lock
 
+  # Only this small job may create releases. It runs no third-party code.
+  release:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: EziBzi-windows
+          path: dist
       - name: Publish release for a new version
-        if: github.ref == 'refs/heads/main'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          $tag = "v$env:VERSION"
+          $setup = Get-ChildItem dist -Filter 'EziBzi-Setup-*.exe' | Select-Object -First 1
+          if (-not $setup) { throw 'The setup file is missing.' }
+          $version = $setup.BaseName -replace '^EziBzi-Setup-', ''
+          $tag = "v$version"
           $existing = @(gh release list --limit 100 --json tagName --jq '.[].tagName')
           if ($LASTEXITCODE -ne 0) { throw 'Could not read the releases.' }
           if ($existing -contains $tag) {
             Write-Host "$tag is already released. Raise the version in pubspec.yaml for a new one."
           } else {
             $files = (Get-ChildItem dist -File).FullName
-            gh release create $tag $files --title "EziBzi $env:VERSION" --generate-notes --target $env:GITHUB_SHA
+            gh release create $tag $files --title "EziBzi $version" --generate-notes --target $env:GITHUB_SHA
             if ($LASTEXITCODE -ne 0) { throw 'Could not create the release.' }
           }

@@ -9,7 +9,9 @@ import '../core/images.dart';
 import '../core/page_setup.dart';
 import '../core/storage.dart';
 import 'image_embed.dart';
+import 'pad_designer.dart';
 import 'page_dialog.dart';
+import 'preview.dart';
 
 // Pasting from Word brings in broken links and styles, so paste is plain text.
 // "Import Word file" keeps formatting and images.
@@ -156,7 +158,8 @@ class _EditorPageState extends State<EditorPage> {
       final document = Document.fromJson(result.ops);
       setState(() {
         editor.document = document;
-        page = result.setup;
+        // Keep the pad that was already designed.
+        page = result.setup.copyWith(elements: page.elements);
         if (name.text.trim().isEmpty) {
           name.text = file.name.replaceAll(
               RegExp(r'\.docx$', caseSensitive: false), '');
@@ -168,6 +171,108 @@ class _EditorPageState extends State<EditorPage> {
       _message('Could not import the file: $e');
     }
   }
+
+  Future<void> _designPad() async {
+    final result = await Navigator.of(context).push(
+        MaterialPageRoute<List<PageElement>>(
+            builder: (_) => PadDesigner(page)));
+    if (result != null && mounted) {
+      setState(() => page = page.copyWith(elements: result));
+    }
+  }
+
+  Future<void> _preview() async {
+    try {
+      final paras = parseDelta(editor.document.toDelta().toJson());
+      await showPreview(context, paras, page);
+    } on FormatException catch (e) {
+      _message(e.message);
+    }
+  }
+
+  /// Text styles that match the output: one screen unit is one point.
+  DefaultStyles _styles() {
+    const base = TextStyle(
+        fontFamily: latinFont,
+        fontFamilyFallback: [banglaFont],
+        fontSize: 12,
+        height: 1.2,
+        color: Colors.black,
+        decoration: TextDecoration.none);
+    final after = VerticalSpacing(0, page.spacingAfter);
+    DefaultTextBlockStyle block(TextStyle style) => DefaultTextBlockStyle(
+        style, HorizontalSpacing.zero, after, VerticalSpacing.zero, null);
+    return DefaultStyles(
+      paragraph: block(base),
+      align: block(base),
+      indent: block(base),
+      leading: block(base),
+      placeHolder: block(base.copyWith(color: Colors.grey)),
+      lists: DefaultListBlockStyle(base, HorizontalSpacing.zero, after,
+          VerticalSpacing.zero, null, null),
+      lineHeightNormal: block(base),
+      lineHeightTight: block(base.copyWith(height: 1.38)),
+      lineHeightOneAndHalf: block(base.copyWith(height: 1.8)),
+      lineHeightDouble: block(base.copyWith(height: 2.4)),
+    );
+  }
+
+  /// The page as paper: real width, margins and pad, with page-end guides.
+  Widget _paper() => LayoutBuilder(builder: (context, box) {
+        final width = page.pageWidth;
+        // 1.333 screen units per point is actual size.
+        final shown = box.maxWidth < width * 1.333
+            ? box.maxWidth
+            : width * 1.333;
+        final pad = [for (final e in page.elements) page.placed(e)];
+        Widget item(PageElement e) => Positioned(
+            left: e.x,
+            top: e.y,
+            child: IgnorePointer(child: PadElementView(e)));
+        final sheet = Container(
+          color: Colors.white,
+          child: Stack(children: [
+            for (final e in pad.where((e) => e.behind)) item(e),
+            CustomPaint(
+              foregroundPainter: _PageGuides(page),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                    minWidth: width,
+                    maxWidth: width,
+                    minHeight: page.pageHeight),
+                child: QuillEditor.basic(
+                  controller: editor,
+                  config: QuillEditorConfig(
+                    scrollable: false,
+                    minHeight: page.contentHeight,
+                    embedBuilders: [ImageEmbed()],
+                    customStyles: _styles(),
+                    padding: EdgeInsets.fromLTRB(page.left * 72, page.top * 72,
+                        page.right * 72, page.bottom * 72),
+                    placeholder: 'Type here. Use {{Name}} for variables.',
+                  ),
+                ),
+              ),
+            ),
+            for (final e in pad.where((e) => !e.behind)) item(e),
+          ]),
+        );
+        return ColoredBox(
+          color: Theme.of(context).colorScheme.surfaceContainerHighest,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Center(
+              child: SizedBox(
+                width: shown,
+                child: FittedBox(
+                  fit: BoxFit.fitWidth,
+                  child: SizedBox(width: width, child: sheet),
+                ),
+              ),
+            ),
+          ),
+        );
+      });
 
   List<String> _variables() {
     try {
@@ -228,7 +333,16 @@ class _EditorPageState extends State<EditorPage> {
                   OutlinedButton.icon(
                       onPressed: _pageSetup,
                       icon: const Icon(Icons.crop_portrait),
-                      label: Text('Page setup (${page.size})')),
+                      label: Text('Page setup (${page.size}, '
+                          '${page.landscape ? 'Landscape' : 'Portrait'})')),
+                  OutlinedButton.icon(
+                      onPressed: _designPad,
+                      icon: const Icon(Icons.dashboard_customize_outlined),
+                      label: const Text('Pad design')),
+                  FilledButton.tonalIcon(
+                      onPressed: _preview,
+                      icon: const Icon(Icons.visibility_outlined),
+                      label: const Text('Exact preview')),
                 ]),
               ),
               const SizedBox(height: 8),
@@ -262,21 +376,7 @@ class _EditorPageState extends State<EditorPage> {
                   ),
                 ),
               ),
-              Expanded(
-                child: Container(
-                  decoration: BoxDecoration(
-                      border: Border.all(
-                          color: Theme.of(context).dividerColor)),
-                  child: QuillEditor.basic(
-                    controller: editor,
-                    config: QuillEditorConfig(
-                      embedBuilders: [ImageEmbed()],
-                      padding: const EdgeInsets.all(16),
-                      placeholder: 'Type here. Use {{Name}} for variables.',
-                    ),
-                  ),
-                ),
-              ),
+              Expanded(child: _paper()),
               const SizedBox(height: 8),
               Align(
                 alignment: Alignment.centerLeft,
@@ -294,4 +394,37 @@ class _EditorPageState extends State<EditorPage> {
           ),
         ),
       );
+}
+
+/// Dashed lines where the next page is expected to begin.
+class _PageGuides extends CustomPainter {
+  _PageGuides(this.page);
+  final PageSetup page;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final line = Paint()
+      ..color = Colors.redAccent
+      ..strokeWidth = 1;
+    final end = size.height - page.bottom * 72 - 1;
+    var number = 2;
+    for (var y = page.top * 72 + page.contentHeight;
+        y < end;
+        y += page.contentHeight) {
+      for (var x = 0.0; x < size.width; x += 10) {
+        canvas.drawLine(Offset(x, y), Offset(x + 5, y), line);
+      }
+      final label = TextPainter(
+        text: TextSpan(
+            text: 'Page $number (approx.)',
+            style: const TextStyle(color: Colors.redAccent, fontSize: 8)),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      label.paint(canvas, Offset(4, y + 2));
+      number++;
+    }
+  }
+
+  @override
+  bool shouldRepaint(_PageGuides old) => true;
 }

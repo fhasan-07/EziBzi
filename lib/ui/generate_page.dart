@@ -393,7 +393,7 @@ class _GeneratePageState extends State<GeneratePage> {
       for (final e in _manualValues(entry).entries)
         e.key: e.value.trim().isEmpty ? '{{${e.key}}}' : e.value
     };
-    showPreview(context, fill(paras, values));
+    showPreview(context, fill(paras, values), setup);
   }
 
   List<Widget> _manualInput() => [
@@ -409,7 +409,7 @@ class _GeneratePageState extends State<GeneratePage> {
                   const Spacer(),
                   TextButton(
                       onPressed: () => _preview(i),
-                      child: const Text('Preview')),
+                      child: const Text('Exact preview')),
                   if (entries.length > 1)
                     IconButton(
                       tooltip: 'Remove entry',

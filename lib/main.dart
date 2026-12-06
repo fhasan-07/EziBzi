@@ -61,11 +61,24 @@ class Home extends StatelessWidget {
               selectedIndex: state.page,
               onDestinationSelected: state.show,
               labelType: NavigationRailLabelType.all,
-              trailing: IconButton(
-                tooltip: 'Light / dark theme',
-                icon: Icon(state.dark ? Icons.light_mode : Icons.dark_mode),
-                onPressed: state.toggleTheme,
-              ),
+              trailing: Column(mainAxisSize: MainAxisSize.min, children: [
+                IconButton(
+                  tooltip: 'Light / dark theme',
+                  icon: Icon(state.dark ? Icons.light_mode : Icons.dark_mode),
+                  onPressed: state.toggleTheme,
+                ),
+                IconButton(
+                  tooltip: 'About',
+                  icon: const Icon(Icons.info_outline),
+                  onPressed: () => showAboutDialog(
+                    context: context,
+                    applicationName: 'EziBzi',
+                    applicationVersion: '1.2.0',
+                    applicationLegalese: 'Created by S M Fuad Hasan\n'
+                        '© 2026 S M Fuad Hasan. MIT License.',
+                  ),
+                ),
+              ]),
               destinations: const [
                 NavigationRailDestination(
                     icon: Icon(Icons.description_outlined),

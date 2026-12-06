@@ -210,7 +210,8 @@ const _picNs = 'http://schemas.openxmlformats.org/drawingml/2006/picture';
 
 int _emu(double points) => (points * 12700).round();
 
-String _graphic(String rId, int id, int cx, int cy, {int? alpha}) =>
+String _graphic(String rId, int id, int cx, int cy,
+        {int? alpha, int rotation = 0}) =>
     '<wp:docPr id="$id" name="Picture $id"/>'
     '<a:graphic xmlns:a="$_aNs"><a:graphicData uri="$_picNs">'
     '<pic:pic xmlns:pic="$_picNs"><pic:nvPicPr>'
@@ -218,7 +219,8 @@ String _graphic(String rId, int id, int cx, int cy, {int? alpha}) =>
     '<pic:blipFill><a:blip r:embed="$rId">'
     '${alpha == null ? '' : '<a:alphaModFix amt="$alpha"/>'}'
     '</a:blip><a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
-    '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="$cx" cy="$cy"/></a:xfrm>'
+    '<pic:spPr><a:xfrm rot="$rotation"><a:off x="0" y="0"/>'
+    '<a:ext cx="$cx" cy="$cy"/></a:xfrm>'
     '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>'
     '</a:graphicData></a:graphic>';
 
@@ -288,6 +290,9 @@ List<int> buildDocx(List<List<Para>> docs,
         final jc = a['align'] == 'justify' ? 'both' : a['align'];
         p.write('<w:jc w:val="$jc"/>');
       }
+      if (para.runs.isEmpty) {
+        p.write('<w:rPr><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr>');
+      }
       final runs = _styled(para)
           .map((r) => r.attrs['_image'] != null
               ? imageRun(r.attrs['_image'] as String)
@@ -297,41 +302,79 @@ List<int> buildDocx(List<List<Para>> docs,
     }
   }
 
-  // Watermark: lives in the page header so that it repeats on every page.
-  var header = '';
-  var headerRels = '';
-  final mark = Picture.fromUri(setup.watermarkImage);
-  if (mark != null) {
-    final w = setup.contentWidth * 0.6;
-    final picture =
-        mark.resized(w).fitted(w, setup.contentHeight * 0.8);
-    final cx = _emu(picture.width), cy = _emu(picture.height);
-    media['word/media/watermark.${picture.extension}'] = picture.bytes;
-    headerRels = '<Relationship Id="wmimg" Type="$rel/image" '
-        'Target="media/watermark.${picture.extension}"/>';
-    header += '<w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" '
-        'distR="0" simplePos="0" relativeHeight="0" behindDoc="1" locked="0" '
-        'layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/>'
-        '<wp:positionH relativeFrom="margin"><wp:align>center</wp:align></wp:positionH>'
-        '<wp:positionV relativeFrom="margin"><wp:align>center</wp:align></wp:positionV>'
-        '<wp:extent cx="$cx" cy="$cy"/><wp:wrapNone/>'
-        '${_graphic('wmimg', 9000, cx, cy, alpha: 15000)}'
-        '</wp:anchor></w:drawing></w:r>';
-  }
-  final text = setup.watermarkText.trim();
-  if (text.isNotEmpty) {
-    final w = (setup.contentWidth * 0.85).round();
-    header += '<w:r><w:pict><v:shapetype id="_x0000_t136" coordsize="21600,21600" '
-        'o:spt="136" path="m0,0l21600,0m0,21600l21600,21600e">'
-        '<v:path textpathok="t"/><v:textpath on="t" fitshape="t"/></v:shapetype>'
-        '<v:shape id="PowerPlusWaterMarkObject" type="#_x0000_t136" '
-        'style="position:absolute;margin-left:0;margin-top:0;width:${w}pt;'
-        'height:${(w / 4).round()}pt;rotation:315;z-index:-251654144;'
-        'mso-position-horizontal:center;mso-position-horizontal-relative:margin;'
-        'mso-position-vertical:center;mso-position-vertical-relative:margin" '
-        'fillcolor="silver" stroked="f"><v:fill opacity=".5"/>'
-        '<v:textpath style="font-family:&quot;$banglaFont&quot;;font-size:1pt" '
-        'string="${_x(text)}"/></v:shape></w:pict></w:r>';
+  // The pad lives in the page header so that it repeats on every page.
+  final header = StringBuffer();
+  final headerRels = StringBuffer();
+  for (var i = 0; i < setup.elements.length; i++) {
+    final e = setup.placed(setup.elements[i]);
+    final order = e.behind ? i + 1 : 1000 + i;
+    if (e.isImage) {
+      final picture = Picture.fromUri(e.data)!;
+      final name = 'media/pad$i.${picture.extension}';
+      media['word/$name'] = picture.bytes;
+      headerRels.write(
+          '<Relationship Id="pad$i" Type="$rel/image" Target="$name"/>');
+      final cx = _emu(e.width), cy = _emu(e.height);
+      header.write('<w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" '
+          'distR="0" simplePos="0" relativeHeight="$order" '
+          'behindDoc="${e.behind ? 1 : 0}" locked="0" layoutInCell="1" '
+          'allowOverlap="1"><wp:simplePos x="0" y="0"/>'
+          '<wp:positionH relativeFrom="page">'
+          '<wp:posOffset>${_emu(e.x)}</wp:posOffset></wp:positionH>'
+          '<wp:positionV relativeFrom="page">'
+          '<wp:posOffset>${_emu(e.y)}</wp:posOffset></wp:positionV>'
+          '<wp:extent cx="$cx" cy="$cy"/><wp:wrapNone/>'
+          '${_graphic('pad$i', 9000 + i, cx, cy, alpha: (e.opacity * 100000).round(), rotation: (e.angle * 60000).round())}'
+          '</wp:anchor></w:drawing></w:r>');
+    } else if (e.angle != 0) {
+      // Word does not rotate the text of a text box, so rotated text is drawn
+      // as WordArt, the same way Word makes its own watermarks.
+      final text = e.data.replaceAll('\n', ' ');
+      final natural = text.length * e.fontSize * 0.5;
+      final width = natural < e.width ? natural : e.width;
+      final height = e.fontSize * 1.2;
+      header.write('<w:r><w:pict>'
+          '<v:shapetype id="_x0000_t136" coordsize="21600,21600" o:spt="136" '
+          'path="m0,0l21600,0m0,21600l21600,21600e">'
+          '<v:path textpathok="t"/><v:textpath on="t" fitshape="t"/>'
+          '</v:shapetype><v:shape id="pad$i" type="#_x0000_t136" '
+          'style="position:absolute;margin-left:${e.x + (e.width - width) / 2}pt;'
+          'margin-top:${e.y + (e.height - height) / 2}pt;width:${width}pt;'
+          'height:${height}pt;rotation:${e.angle};'
+          'z-index:${e.behind ? -251650000 + i : 251650000 + i};'
+          'mso-position-horizontal-relative:page;'
+          'mso-position-vertical-relative:page" fillcolor="#${e.color}" '
+          'stroked="f"><v:fill opacity="${e.opacity}"/>'
+          '<v:textpath style="font-family:&quot;$banglaFont&quot;;font-size:1pt'
+          '${e.bold ? ';font-weight:bold' : ''}" string="${_x(text)}"/>'
+          '</v:shape></w:pict></w:r>');
+    } else {
+      // Word text boxes have no simple opacity, so the colour is made lighter.
+      final color = [0, 2, 4].map((at) {
+        final value = int.parse(e.color.substring(at, at + 2), radix: 16);
+        return (255 - (255 - value) * e.opacity)
+            .round()
+            .toRadixString(16)
+            .padLeft(2, '0');
+      }).join();
+      final lines = e.data.split('\n').map((line) {
+        final run = _docxRun(Run(line, {
+          'size': '${e.fontSize}',
+          'color': '#$color',
+          if (e.bold) 'bold': true,
+        }));
+        return '<w:p><w:pPr><w:spacing w:after="0" w:line="240" '
+            'w:lineRule="auto"/><w:jc w:val="${e.align}"/></w:pPr>$run</w:p>';
+      }).join();
+      header.write('<w:r><w:pict><v:rect id="pad$i" style="position:absolute;'
+          'margin-left:${e.x}pt;margin-top:${e.y}pt;width:${e.width}pt;'
+          'height:${e.height * 1.15}pt;rotation:${e.angle};'
+          'z-index:${e.behind ? -251650000 + i : 251650000 + i};'
+          'mso-position-horizontal-relative:page;'
+          'mso-position-vertical-relative:page" filled="f" stroked="f">'
+          '<v:textbox inset="0,0,0,0"><w:txbxContent>$lines</w:txbxContent>'
+          '</v:textbox></v:rect></w:pict></w:r>');
+    }
   }
 
   String level(String format, int i) {
@@ -423,24 +466,33 @@ String _htmlRun(Run r, PageSetup setup) {
   return '<span style="$css">${_x(r.text)}</span>';
 }
 
+String _htmlElement(PageElement e) {
+  final box = 'left:${e.x}pt;top:${e.y}pt;width:${e.width}pt;'
+      'opacity:${e.opacity};transform:rotate(${e.angle}deg);'
+      'z-index:${e.behind ? -1 : 1}';
+  if (e.isImage) {
+    return '<img class="el" src="${Picture.fromUri(e.data)!.uri}" '
+        'style="$box;height:${e.height}pt">';
+  }
+  return '<div class="el" style="$box;font-size:${e.fontSize}pt;'
+      'color:#${e.color};text-align:${e.align};'
+      'font-weight:${e.bold ? 'bold' : 'normal'}">${_x(e.data)}</div>';
+}
+
+/// The page has no CSS margin: table header and footer rows repeat the top and
+/// bottom margins on every page, so pad elements can use the whole paper.
 String buildHtml(List<List<Para>> docs,
     [PageSetup setup = const PageSetup()]) {
   final body = StringBuffer();
   // Fixed elements are repeated by Edge on every printed page.
-  final mark = Picture.fromUri(setup.watermarkImage);
-  if (mark != null) {
-    body.write('<div class="wm"><img src="${mark.uri}" style="opacity:.15;'
-        'max-width:60%;max-height:80%"></div>');
-  }
-  final text = setup.watermarkText.trim();
-  if (text.isNotEmpty) {
-    final size = (setup.contentWidth * 1.3 / (text.length + 1)).clamp(24, 110);
-    body.write('<div class="wm"><span style="transform:rotate(-45deg);'
-        'font-size:${size}pt;color:rgba(128,128,128,.25);white-space:nowrap">'
-        '${_x(text)}</span></div>');
+  for (final element in setup.elements) {
+    body.write(_htmlElement(setup.placed(element)));
   }
   for (var d = 0; d < docs.length; d++) {
-    body.write(d == 0 ? '<div>' : '<div style="break-before:page">');
+    body.write('<table${d == 0 ? '' : ' style="break-before:page"'}>'
+        '<thead><tr><td><div style="height:${setup.top}in"></div></td></tr>'
+        '</thead><tfoot><tr><td><div style="height:${setup.bottom}in"></div>'
+        '</td></tr></tfoot><tbody><tr><td class="body">');
     String? open;
     for (final para in docs[d]) {
       final a = para.attrs;
@@ -462,17 +514,19 @@ String buildHtml(List<List<Para>> docs,
           '${inner.isEmpty ? '<br>' : inner}</$tag>');
     }
     if (open != null) body.write('</$open>');
-    body.write('</div>');
+    body.write('</td></tr></tbody></table>');
   }
-  final (w, h) = setup.twips;
   return '<!doctype html><meta charset="utf-8"><style>'
-      '@page{size:${w / 20}pt ${h / 20}pt;margin:${setup.top}in '
-      '${setup.right}in ${setup.bottom}in ${setup.left}in}'
+      '@page{size:${setup.pageWidth}pt ${setup.pageHeight}pt;margin:0}'
       'body{margin:0}'
-      '.wm{position:fixed;inset:0;display:flex;align-items:center;'
-      'justify-content:center;z-index:-1}'
+      'table{width:${setup.pageWidth}pt;table-layout:fixed;'
+      'border-collapse:collapse}td{padding:0;vertical-align:top}'
+      '.body{padding:0 ${setup.right}in 0 ${setup.left}in}'
+      '.el{position:fixed;margin:0;white-space:pre-wrap;line-height:1.3;'
+      "font-family:'$latinFont','$banglaFont'}"
+      'ul,ol{margin:0;padding-left:36pt}'
       'p,li{margin:0 0 ${setup.spacingAfter}pt;white-space:pre-wrap;'
-      'tab-size:36pt;'
+      'tab-size:36pt;overflow-wrap:break-word;'
       "font-family:'$latinFont','$banglaFont';font-size:12pt}"
       '</style>$body';
 }

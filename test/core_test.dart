@@ -3,10 +3,12 @@ import 'dart:io';
 import 'package:ezibzi/core/data.dart';
 import 'package:ezibzi/core/docx_import.dart';
 import 'package:ezibzi/core/engine.dart';
+import 'package:ezibzi/core/export.dart';
 import 'package:ezibzi/core/images.dart';
 import 'package:ezibzi/core/page_setup.dart';
 import 'package:ezibzi/core/names.dart';
 import 'package:ezibzi/core/storage.dart';
+import 'package:ezibzi/core/template_file.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 
@@ -69,8 +71,8 @@ void main() {
         'attributes': {'align': 'center'}
       },
     ]);
-    const setup = PageSetup(
-        size: 'Legal', left: 1.5, watermarkText: 'কপি', spacingAfter: 0);
+    const base = PageSetup(size: 'Legal', left: 1.5, spacingAfter: 0);
+    final setup = base.copyWith(elements: [base.watermark('কপি')]);
     final result = importDocx(buildDocx([paras, paras], setup));
     expect(result.setup.size, 'Legal');
     expect(result.setup.left, 1.5);
@@ -84,6 +86,37 @@ void main() {
     final html = buildHtml([paras, paras], setup);
     expect(html, contains('break-before:page'));
     expect(html, contains('কপি'));
+  });
+
+  test('keeps the pad and reads watermarks saved by version 1.1', () {
+    final old = PageSetup.fromJson('{"size":"A4","watermarkText":"COPY"}');
+    expect(old.elements.single.behind, true);
+    final again = PageSetup.fromJson(old.toJson());
+    expect(again.elements.single.data, 'COPY');
+    final element = PageElement(
+        isImage: true,
+        data: 'data:image/png;width=50;base64,$png',
+        x: 5000,
+        width: 100);
+    final setup = PageSetup(elements: [element]);
+    expect(setup.placed(element).x, setup.pageWidth - 100);
+    expect(buildDocx([template], setup).take(2), [0x50, 0x4B]);
+    expect(buildHtml([template], setup), contains('class="el"'));
+  });
+
+  test('backs up and restores a template', () {
+    final file = encodeTemplates(
+        [Template(name: 'প্যাড', content: '[{"insert":"{{Name}}\\n"}]')]);
+    final restored = decodeTemplates(utf8.encode(file)).single;
+    expect(restored.name, 'প্যাড');
+    expect(restored.content, contains('{{Name}}'));
+    expect(() => decodeTemplates(utf8.encode('{}')), throwsFormatException);
+  });
+
+  test('counts PDF pages', () {
+    expect(
+        countPdfPages(latin1.encode('/Type /Pages /Type /Page\n/Type/Page>>')),
+        2);
   });
 
   test('rejects a file that is not a Word document', () {

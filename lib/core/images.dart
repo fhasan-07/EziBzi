@@ -65,7 +65,15 @@ class Picture {
     return Picture(b, type, w, h, width ?? w * 0.75);
   }
 
+  static final _cache = <String, Picture?>{};
+
+  /// Remembered, so that dragging a large image does not decode it each time.
   static Picture? fromUri(String uri) {
+    if (_cache.length > 40) _cache.clear();
+    return _cache.putIfAbsent(uri, () => _parseUri(uri));
+  }
+
+  static Picture? _parseUri(String uri) {
     final comma = uri.indexOf(',');
     if (!uri.startsWith('data:image/') || comma < 0) return null;
     final width = RegExp(r';width=(\d+)').firstMatch(uri.substring(0, comma));

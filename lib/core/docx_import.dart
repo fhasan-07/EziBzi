@@ -410,10 +410,7 @@ ImportedDocument importDocx(List<int> data) {
   if (w.spacing.isNotEmpty) {
     final common =
         w.spacing.entries.reduce((a, b) => b.value > a.value ? b : a).key;
-    setup = PageSetup.fromJson(jsonEncode({
-      ...jsonDecode(setup.toJson()) as Map<String, dynamic>,
-      'spacingAfter': common,
-    }));
+    setup = setup.copyWith(spacingAfter: common);
   }
   if (w.ops.isEmpty || !'${w.ops.last['insert']}'.endsWith('\n')) {
     w.ops.add({'insert': '\n'});

@@ -17,6 +17,8 @@ jobs:
       - run: flutter create --platforms=windows --project-name ezibzi .
       - run: Remove-Item test/widget_test.dart -ErrorAction SilentlyContinue
       - run: (Get-Content windows/runner/main.cpp) -replace 'L"ezibzi"', 'L"EziBzi"' | Set-Content windows/runner/main.cpp
+      - name: Set the author name
+        run: (Get-Content windows/runner/Runner.rc) -replace 'com\.example', 'S M Fuad Hasan' | Set-Content windows/runner/Runner.rc
       - name: Use own app icon if present
         run: if (Test-Path assets/app_icon.ico) { Copy-Item assets/app_icon.ico windows/runner/resources/app_icon.ico -Force }
       - run: flutter pub get
@@ -38,7 +40,7 @@ jobs:
           AppId=EziBzi-fhasan-07
           AppName=EziBzi
           AppVersion={#AppVersion}
-          AppPublisher=fhasan-07
+          AppPublisher=S M Fuad Hasan
           DefaultDirName={autopf}\EziBzi
           DisableProgramGroupPage=yes
           PrivilegesRequired=lowest

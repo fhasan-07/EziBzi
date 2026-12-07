@@ -38,6 +38,8 @@ class _EditorPageState extends State<EditorPage> {
           config: _editorConfig,
         );
   late PageSetup page = PageSetup.fromJson(widget.template.page);
+  /// 0 fits the page to the window; other values are a multiple of actual size.
+  double zoom = 0;
   late final String original = _snapshot();
 
   String _content() => jsonEncode(editor.document.toDelta().toJson());
@@ -174,11 +176,8 @@ class _EditorPageState extends State<EditorPage> {
 
   Future<void> _designPad() async {
     final result = await Navigator.of(context).push(
-        MaterialPageRoute<List<PageElement>>(
-            builder: (_) => PadDesigner(page)));
-    if (result != null && mounted) {
-      setState(() => page = page.copyWith(elements: result));
-    }
+        MaterialPageRoute<PageSetup>(builder: (_) => PadDesigner(page)));
+    if (result != null && mounted) setState(() => page = result);
   }
 
   Future<void> _preview() async {
@@ -221,9 +220,10 @@ class _EditorPageState extends State<EditorPage> {
   Widget _paper() => LayoutBuilder(builder: (context, box) {
         final width = page.pageWidth;
         // 1.333 screen units per point is actual size.
-        final shown = box.maxWidth < width * 1.333
-            ? box.maxWidth
-            : width * 1.333;
+        final actual = width * 1.333;
+        final shown =
+            zoom == 0 ? (box.maxWidth < actual ? box.maxWidth : actual)
+                      : actual * zoom;
         final pad = [for (final e in page.elements) page.placed(e)];
         Widget item(PageElement e) => Positioned(
             left: e.x,
@@ -261,12 +261,18 @@ class _EditorPageState extends State<EditorPage> {
           color: Theme.of(context).colorScheme.surfaceContainerHighest,
           child: SingleChildScrollView(
             padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Center(
-              child: SizedBox(
-                width: shown,
-                child: FittedBox(
-                  fit: BoxFit.fitWidth,
-                  child: SizedBox(width: width, child: sheet),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minWidth: box.maxWidth),
+                child: Center(
+                  child: SizedBox(
+                    width: shown,
+                    child: FittedBox(
+                      fit: BoxFit.fitWidth,
+                      child: SizedBox(width: width, child: sheet),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -377,7 +383,35 @@ class _EditorPageState extends State<EditorPage> {
                 ),
               ),
               Expanded(child: _paper()),
-              const SizedBox(height: 8),
+              const SizedBox(height: 4),
+              Row(children: [
+                const Text('Zoom '),
+                DropdownButton<double>(
+                  value: zoom,
+                  underline: const SizedBox.shrink(),
+                  items: const [
+                    DropdownMenuItem(value: 0.0, child: Text('Fit width')),
+                    DropdownMenuItem(value: 0.75, child: Text('75%')),
+                    DropdownMenuItem(value: 1.0, child: Text('100%')),
+                    DropdownMenuItem(value: 1.25, child: Text('125%')),
+                    DropdownMenuItem(value: 1.5, child: Text('150%')),
+                  ],
+                  onChanged: (v) => setState(() => zoom = v ?? 0),
+                ),
+                const SizedBox(width: 16),
+                if (page.padOverlapsText) ...[
+                  Icon(Icons.warning_amber_rounded,
+                      size: 18, color: Theme.of(context).colorScheme.error),
+                  const SizedBox(width: 4),
+                  const Flexible(
+                      child: Text('The header or footer reaches into the '
+                          'text area.')),
+                  TextButton(
+                      onPressed: () =>
+                          setState(() => page = page.fitMargins()),
+                      child: const Text('Fit margins')),
+                ],
+              ]),
               Align(
                 alignment: Alignment.centerLeft,
                 child: ListenableBuilder(

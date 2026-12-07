@@ -73,7 +73,7 @@ class Home extends StatelessWidget {
                   onPressed: () => showAboutDialog(
                     context: context,
                     applicationName: 'EziBzi',
-                    applicationVersion: '1.2.0',
+                    applicationVersion: '1.3.0',
                     applicationLegalese: 'Created by S M Fuad Hasan\n'
                         '© 2026 S M Fuad Hasan. MIT License.',
                   ),

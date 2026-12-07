@@ -1,11 +1,21 @@
-# EziBzi 1.2.0
+# EziBzi 1.3.0
 
 Created by **S M Fuad Hasan**.
 
 A small offline app that makes personalised DOCX and PDF documents from
 templates with `{{Placeholders}}`. For Windows.
 
-**Status:** 1.2.0 changes still need testing on Windows.
+**Status:** 1.3.0 changes still need testing on Windows.
+
+## New in 1.3.0
+Pad design works like a word processor: select an item to get corner handles
+(resize, proportional), a round handle (turn), drag, arrow keys, Delete key,
+list of all items with delete and lock buttons, undo/redo, snapping to the page
+middle and margins, zoom. Watermarks (text or image) can be resized freely.
+Header and footer images set the margins automatically, margins can be dragged
+on the page, and a warning with a "Fit margins" button appears when the pad
+overlaps the text. Images can have their white background removed. The editor
+has zoom. Items may bleed past the page edge.
 
 ## New in 1.2.0
 Pad design (header, footer, logo, signature, watermark), portrait/landscape,

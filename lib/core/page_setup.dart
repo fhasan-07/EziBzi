@@ -26,6 +26,8 @@ class PageElement {
     this.color = '000000',
     this.bold = false,
     this.align = 'center',
+    this.label = '',
+    this.locked = false,
   });
 
   final bool isImage;
@@ -42,8 +44,17 @@ class PageElement {
   bool bold;
   String align;
 
+  /// Name shown in the item list of the pad designer.
+  String label;
+
+  /// A locked item cannot be picked or dragged on the page.
+  bool locked;
+
+  /// Rotated text is a single line; other text keeps its line breaks.
+  int get lines => angle == 0 ? data.split('\n').length : 1;
+
   double get height {
-    if (!isImage) return data.split('\n').length * fontSize * 1.3;
+    if (!isImage) return lines * fontSize * 1.3;
     final picture = Picture.fromUri(data);
     return picture == null
         ? width
@@ -51,6 +62,32 @@ class PageElement {
   }
 
   PageElement copy() => PageElement.fromMap(toMap());
+
+  /// A quick copy that skips checking the image again.
+  PageElement clone() => PageElement(
+      isImage: isImage,
+      data: data,
+      x: x,
+      y: y,
+      width: width,
+      opacity: opacity,
+      angle: angle,
+      behind: behind,
+      fontSize: fontSize,
+      color: color,
+      bold: bold,
+      align: align,
+      label: label,
+      locked: locked);
+
+  /// Left, top, right and bottom of the item after rotation, in points.
+  (double, double, double, double) get bounds {
+    final a = angle * pi / 180;
+    final w = width * cos(a).abs() + height * sin(a).abs();
+    final h = width * sin(a).abs() + height * cos(a).abs();
+    final cx = x + width / 2, cy = y + height / 2;
+    return (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2);
+  }
 
   Map<String, dynamic> toMap() => {
         'isImage': isImage,
@@ -65,6 +102,8 @@ class PageElement {
         'color': color,
         'bold': bold,
         'align': align,
+        'label': label,
+        'locked': locked,
       };
 
   factory PageElement.fromMap(Map<String, dynamic> m) {
@@ -87,6 +126,8 @@ class PageElement {
       angle: d('angle', 0) % 360,
       behind: m['behind'] as bool? ?? false,
       fontSize: d('fontSize', 12).clamp(6.0, 200.0),
+      label: m['label'] as String? ?? '',
+      locked: m['locked'] as bool? ?? false,
       color: RegExp(r'^[0-9a-fA-F]{6}$').hasMatch(color) ? color : '000000',
       bold: m['bold'] as bool? ?? false,
       align: const ['left', 'center', 'right'].contains(align)
@@ -130,16 +171,50 @@ class PageSetup {
   double get contentWidth => pageWidth - (left + right) * 72;
   double get contentHeight => pageHeight - (top + bottom) * 72;
 
-  /// A copy of [e] that is kept inside the page.
+  /// A copy of [e] that keeps a grip on the page: items may reach past the
+  /// edge (a banner can bleed off the paper) but never leave it completely.
   PageElement placed(PageElement e) {
-    final c = e.copy();
-    c.width = min(c.width, pageWidth);
-    if (c.isImage && c.height > pageHeight) {
-      c.width = c.width * pageHeight / c.height;
-    }
-    c.x = c.x.clamp(0.0, max(0.0, pageWidth - c.width));
-    c.y = c.y.clamp(0.0, max(0.0, pageHeight - c.height));
+    final c = e.clone();
+    c.width = c.width.clamp(10.0, pageWidth * 2);
+    c.x = c.x.clamp(-c.width + 20, pageWidth - 20);
+    c.y = c.y.clamp(-c.height + 20, pageHeight - 20);
     return c;
+  }
+
+  /// Top and bottom margins that keep the text clear of the header and the
+  /// footer. Items in front of the text near the top or bottom count.
+  PageSetup fitMargins({double gap = 8}) {
+    double? headerEnd, footerStart;
+    for (final raw in elements) {
+      if (raw.behind) continue;
+      final (_, y0, _, y1) = placed(raw).bounds;
+      final middle = (y0 + y1) / 2;
+      if (middle < pageHeight * 0.3) {
+        headerEnd = max(headerEnd ?? 0, y1);
+      } else if (middle > pageHeight * 0.7) {
+        footerStart = min(footerStart ?? pageHeight, y0);
+      }
+    }
+    double inches(double points) => (points / 72 * 20).ceil() / 20;
+    var t = top, b = bottom;
+    if (headerEnd != null) t = max(0.25, inches(headerEnd + gap));
+    if (footerStart != null) {
+      b = max(0.25, inches(pageHeight - footerStart + gap));
+    }
+    // Always leave room for some text.
+    final room = pageHeight - 144;
+    if ((t + b) * 72 > room) {
+      final scale = room / ((t + b) * 72);
+      t *= scale;
+      b *= scale;
+    }
+    return copyWith(top: t, bottom: b);
+  }
+
+  /// True when the pad reaches into the text area.
+  bool get padOverlapsText {
+    final fit = fitMargins();
+    return fit.top > top + 0.005 || fit.bottom > bottom + 0.005;
   }
 
   PageSetup copyWith({

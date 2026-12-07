@@ -330,8 +330,8 @@ List<int> buildDocx(List<List<Para>> docs,
       // Word does not rotate the text of a text box, so rotated text is drawn
       // as WordArt, the same way Word makes its own watermarks.
       final text = e.data.replaceAll('\n', ' ');
-      final natural = text.length * e.fontSize * 0.5;
-      final width = natural < e.width ? natural : e.width;
+      // The designer sets the width of rotated text to the width of its line.
+      final width = e.width;
       final height = e.fontSize * 1.2;
       header.write('<w:r><w:pict>'
           '<v:shapetype id="_x0000_t136" coordsize="21600,21600" o:spt="136" '
@@ -476,7 +476,9 @@ String _htmlElement(PageElement e) {
   }
   return '<div class="el" style="$box;font-size:${e.fontSize}pt;'
       'color:#${e.color};text-align:${e.align};'
-      'font-weight:${e.bold ? 'bold' : 'normal'}">${_x(e.data)}</div>';
+      '${e.angle == 0 ? '' : 'white-space:nowrap;'}'
+      'font-weight:${e.bold ? 'bold' : 'normal'}">'
+      '${_x(e.angle == 0 ? e.data : e.data.replaceAll('\n', ' '))}</div>';
 }
 
 /// The page has no CSS margin: table header and footer rows repeat the top and

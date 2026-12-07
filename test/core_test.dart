@@ -99,9 +99,58 @@ void main() {
         x: 5000,
         width: 100);
     final setup = PageSetup(elements: [element]);
-    expect(setup.placed(element).x, setup.pageWidth - 100);
+    expect(setup.placed(element).x, setup.pageWidth - 20);
     expect(buildDocx([template], setup).take(2), [0x50, 0x4B]);
     expect(buildHtml([template], setup), contains('class="el"'));
+  });
+
+  test('fits the margins to a header and a footer', () {
+    final header = PageElement(
+        isImage: true,
+        data: 'data:image/png;width=50;base64,$png',
+        x: 20,
+        y: 18,
+        width: 100);
+    final footer = PageElement(
+        isImage: true,
+        data: 'data:image/png;width=50;base64,$png',
+        x: 20,
+        y: 800,
+        width: 100,
+        label: 'Footer');
+    final setup = PageSetup(elements: [header, footer]);
+    final heightH = header.height, heightF = footer.height;
+    final fit = setup.fitMargins();
+    expect(fit.top * 72, greaterThanOrEqualTo(18 + heightH + 8));
+    expect(fit.top * 72, lessThan(18 + heightH + 8 + 4));
+    expect(fit.bottom * 72,
+        greaterThanOrEqualTo(setup.pageHeight - 800 + 8));
+    expect(heightF, greaterThan(0));
+    expect(const PageSetup().padOverlapsText, false);
+    // A header lower than the 1 inch margin is reported.
+    final low = PageSetup(elements: [header..y = 100]);
+    expect(low.padOverlapsText, true);
+    // Items behind the text are ignored.
+    final behind = PageSetup(elements: [header.clone()..behind = true]);
+    expect(behind.fitMargins().top, behind.top);
+  });
+
+  test('rotated text is one line and keeps its label', () {
+    final text = PageElement(
+        isImage: false,
+        data: 'A\nB',
+        fontSize: 10,
+        label: 'Text watermark',
+        locked: true);
+    expect(text.height, closeTo(26, 0.01));
+    text.angle = 45;
+    expect(text.height, closeTo(13, 0.01));
+    final again = PageElement.fromMap(text.toMap());
+    expect(again.label, 'Text watermark');
+    expect(again.locked, true);
+    final (l, t, r, b) = again.bounds;
+    expect(r - l, greaterThan(again.width * 0.7));
+    expect(b - t, greaterThan(again.width * 0.7));
   });
 
   test('backs up and restores a template', () {

@@ -206,7 +206,7 @@ class PageSetup {
       final (_, y0, _, y1) = placed(raw).bounds;
       final middle = (y0 + y1) / 2;
       if (middle < pageHeight * 0.3) {
-        headerEnd = max(headerEnd ?? 0, y1);
+        headerEnd = max(headerEnd ?? 0.0, y1);
       } else if (middle > pageHeight * 0.7) {
         footerStart = min(footerStart ?? pageHeight, y0);
       }

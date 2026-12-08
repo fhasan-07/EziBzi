@@ -178,8 +178,7 @@ class _EditorPageState extends State<EditorPage> {
     // A read-only copy of the text, drawn under the pad while it is designed.
     final copy = QuillController(
         document: Document.fromJson(jsonDecode(_content()) as List),
-        selection: const TextSelection.collapsed(offset: 0))
-      ..readOnly = true;
+        selection: const TextSelection.collapsed(offset: 0));
     try {
       final result = await Navigator.of(context).push(
           MaterialPageRoute<PageSetup>(
@@ -199,8 +198,6 @@ class _EditorPageState extends State<EditorPage> {
           controller: controller,
           config: QuillEditorConfig(
             scrollable: false,
-            showCursor: false,
-            enableInteractiveSelection: false,
             embedBuilders: [
               ImageEmbed(onFloat: (a, b, c) {}, maxWidth: s.contentWidth)
             ],

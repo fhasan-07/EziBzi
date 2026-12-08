@@ -1,11 +1,19 @@
-# EziBzi 1.3.0
+# EziBzi 1.4.0
 
 Created by **S M Fuad Hasan**.
 
 A small offline app that makes personalised DOCX and PDF documents from
 templates with `{{Placeholders}}`. For Windows.
 
-**Status:** 1.3.0 changes still need testing on Windows.
+**Status:** 1.4.0 changes still need testing on Windows.
+
+## New in 1.4.0
+Click a picture in the text to get corner handles and options: Square (text
+flows around it), In front of text, Behind text, Fit text width, Delete.
+Free pictures are placed in the pad designer, which now shows the real text
+underneath. Items can show on every page or on the first page only. Header and
+footer images sit flush with the top and bottom edge of the page and the text
+margins follow them.
 
 ## New in 1.3.0
 Pad design works like a word processor: select an item to get corner handles

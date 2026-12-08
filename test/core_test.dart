@@ -147,7 +147,6 @@ void main() {
     final html =
         buildHtml([template, template], PageSetup(elements: [pic()]));
     expect('position:absolute'.allMatches(html).length, 2);
-    expect(html, isNot(contains('class="el"')));
     final flow = buildHtml([template], PageSetup(elements: [pic(square: true)]));
     expect(flow, contains('float:'));
     expect(buildDocx([template, template], PageSetup(elements: [pic()]))

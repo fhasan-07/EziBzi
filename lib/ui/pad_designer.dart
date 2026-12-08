@@ -153,8 +153,15 @@ class _Drag {
 }
 
 class PadDesigner extends StatefulWidget {
-  const PadDesigner(this.setup, {super.key});
+  const PadDesigner(this.setup, {this.textUnder, this.select, super.key});
   final PageSetup setup;
+
+  /// Draws the template text for a page set up like the given one, so that
+  /// items can be placed while the real text is visible.
+  final Widget Function(PageSetup)? textUnder;
+
+  /// Index of the item that starts out selected.
+  final int? select;
 
   @override
   State<PadDesigner> createState() => _PadDesignerState();
@@ -179,7 +186,11 @@ class _PadDesignerState extends State<PadDesigner> {
       bottom = widget.setup.bottom,
       left = widget.setup.left,
       right = widget.setup.right;
-  PageElement? selected;
+  late PageElement? selected = widget.select != null &&
+          widget.select! >= 0 &&
+          widget.select! < elements.length
+      ? elements[widget.select!]
+      : null;
   final focus = FocusNode();
   final undo = <_Snap>[];
   final redo = <_Snap>[];
@@ -366,12 +377,13 @@ class _PadDesignerState extends State<PadDesigner> {
           _ => 'Logo / signature',
         });
     if (place == 'header' || place == 'footer') {
-      // As wide as the page, but never taller than a fifth of it.
-      var width = w - 40;
+      // Flush with the top or bottom edge and as wide as the paper, but never
+      // taller than a fifth of the page.
+      var width = w;
       if (width * aspect > h * 0.2) width = h * 0.2 / aspect;
       e.width = width;
       e.x = (w - width) / 2;
-      e.y = place == 'header' ? 18 : h - width * aspect - 18;
+      e.y = place == 'header' ? 0 : h - width * aspect;
     } else if (place == 'watermark') {
       var width = w * 0.6;
       if (width * aspect > h * 0.6) width = h * 0.6 / aspect;
@@ -382,8 +394,10 @@ class _PadDesignerState extends State<PadDesigner> {
         ..x = (w - width) / 2
         ..y = (h - width * aspect) / 2;
     } else {
-      e.x = (w - e.width) / 2;
-      e.y = 40;
+      e
+        ..x = (w - e.width) / 2
+        ..y = top * 72 + 20
+        ..everyPage = false;
     }
     _add(e);
     if (place == 'header' || place == 'footer') {
@@ -749,9 +763,21 @@ class _PadDesignerState extends State<PadDesigner> {
                           setState(() => selected = null);
                         })),
                 for (final e in ordered.where((e) => e.behind)) item(e),
+                if (widget.textUnder != null)
+                  Positioned.fill(
+                      child: IgnorePointer(
+                          child: FittedBox(
+                              fit: BoxFit.fill,
+                              child: SizedBox(
+                                  width: s.pageWidth,
+                                  height: s.pageHeight,
+                                  child: ClipRect(
+                                      child: widget.textUnder!(s)))))),
                 Positioned.fill(
                     child: IgnorePointer(
-                        child: CustomPaint(painter: _BodyPainter(scale, s)))),
+                        child: CustomPaint(
+                            painter: _BodyPainter(scale, s,
+                                bars: widget.textUnder == null)))),
                 for (final e in ordered.where((e) => !e.behind)) item(e),
               ]),
             ),
@@ -892,10 +918,10 @@ class _PadDesignerState extends State<PadDesigner> {
               ? SystemMouseCursors.resizeUpLeftDownRight
               : SystemMouseCursors.resizeUpRightDownLeft;
       return Positioned(
-        left: reach + (sx + 1) * w / 2 - 11,
-        top: reach + (sy + 1) * h / 2 - 11,
-        width: 22,
-        height: 22,
+        left: reach + (sx + 1) * w / 2 - 14,
+        top: reach + (sy + 1) * h / 2 - 14,
+        width: 28,
+        height: 28,
         child: MouseRegion(
           cursor: cursor,
           child: GestureDetector(
@@ -906,11 +932,14 @@ class _PadDesignerState extends State<PadDesigner> {
             onPanCancel: _endDrag,
             child: Center(
               child: Container(
-                width: 10,
-                height: 10,
+                width: 14,
+                height: 14,
                 decoration: BoxDecoration(
-                    color: Colors.white,
-                    border: Border.all(color: Colors.blue, width: 1.5)),
+                    color: Colors.blue,
+                    border: Border.all(color: Colors.white, width: 2),
+                    boxShadow: const [
+                      BoxShadow(color: Colors.black45, blurRadius: 3)
+                    ]),
               ),
             ),
           ),
@@ -1078,7 +1107,8 @@ class _PadDesignerState extends State<PadDesigner> {
                         : e.data,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis),
-            subtitle: Text(e.behind ? 'Behind text' : 'In front of text'),
+            subtitle: Text('${e.square ? 'Text wraps around' : e.behind ? 'Behind text' : 'In front of text'}'
+                ' · ${e.everyPage ? 'every page' : 'first page only'}'),
             trailing: Row(mainAxisSize: MainAxisSize.min, children: [
               IconButton(
                   tooltip: e.locked ? 'Unlock' : 'Lock in place',
@@ -1182,17 +1212,45 @@ class _PadDesignerState extends State<PadDesigner> {
           icon: const Icon(Icons.delete_outline),
           label: const Text('Delete this item')),
       const SizedBox(height: 12),
-      SegmentedButton<bool>(
-        segments: const [
-          ButtonSegment(value: false, label: Text('In front')),
-          ButtonSegment(value: true, label: Text('Behind text')),
+      SegmentedButton<String>(
+        segments: [
+          const ButtonSegment(value: 'front', label: Text('In front')),
+          const ButtonSegment(value: 'behind', label: Text('Behind text')),
+          if (e.isImage)
+            const ButtonSegment(value: 'square', label: Text('Square')),
         ],
-        selected: {e.behind},
+        selected: {e.square ? 'square' : (e.behind ? 'behind' : 'front')},
         onSelectionChanged: (v) {
           _record();
-          setState(() => e.behind = v.first);
+          setState(() {
+            e.behind = v.first == 'behind';
+            e.square = v.first == 'square';
+            if (e.square) e.everyPage = false;
+          });
         },
       ),
+      if (e.square)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(
+              'Square: the text flows around the picture in the output '
+              '(Exact preview shows it).',
+              style: Theme.of(context).textTheme.bodySmall),
+        ),
+      if (!e.square) ...[
+        const SizedBox(height: 8),
+        SegmentedButton<bool>(
+          segments: const [
+            ButtonSegment(value: true, label: Text('Every page')),
+            ButtonSegment(value: false, label: Text('First page only')),
+          ],
+          selected: {e.everyPage},
+          onSelectionChanged: (v) {
+            _record();
+            setState(() => e.everyPage = v.first);
+          },
+        ),
+      ],
       const SizedBox(height: 12),
       if (!e.isImage) ...[
         TextFormField(
@@ -1337,9 +1395,10 @@ class _PadDesignerState extends State<PadDesigner> {
 
 /// Dashed outline of the text area with faint lines of sample text.
 class _BodyPainter extends CustomPainter {
-  _BodyPainter(this.scale, this.setup);
+  _BodyPainter(this.scale, this.setup, {this.bars = true});
   final double scale;
   final PageSetup setup;
+  final bool bars;
 
   void _dashed(Canvas canvas, Offset a, Offset b, Paint paint) {
     final length = (b - a).distance;
@@ -1358,7 +1417,7 @@ class _BodyPainter extends CustomPainter {
     final bar = Paint()..color = const Color(0x1A607D8B);
     var y = t + 4 * scale;
     var i = 0;
-    while (y + 8 * scale < t + h) {
+    while (bars && y + 8 * scale < t + h) {
       final lineWidth = i % 7 == 6 ? w * 0.55 : w;
       canvas.drawRRect(
           RRect.fromRectAndRadius(

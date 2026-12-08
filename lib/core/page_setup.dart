@@ -28,6 +28,8 @@ class PageElement {
     this.align = 'center',
     this.label = '',
     this.locked = false,
+    this.square = false,
+    this.everyPage = true,
   });
 
   final bool isImage;
@@ -49,6 +51,14 @@ class PageElement {
 
   /// A locked item cannot be picked or dragged on the page.
   bool locked;
+
+  /// Pictures only: the text flows around the picture ("square" wrapping).
+  /// A square picture is in front of the text and on the first page only.
+  bool square;
+
+  /// True for header, footer and watermark: shown on every page. Otherwise
+  /// the item is shown on the first page of each document only.
+  bool everyPage;
 
   /// Rotated text is a single line; other text keeps its line breaks.
   int get lines => angle == 0 ? data.split('\n').length : 1;
@@ -78,7 +88,9 @@ class PageElement {
       bold: bold,
       align: align,
       label: label,
-      locked: locked);
+      locked: locked,
+      square: square,
+      everyPage: everyPage);
 
   /// Left, top, right and bottom of the item after rotation, in points.
   (double, double, double, double) get bounds {
@@ -104,6 +116,8 @@ class PageElement {
         'align': align,
         'label': label,
         'locked': locked,
+        'square': square,
+        'everyPage': everyPage,
       };
 
   factory PageElement.fromMap(Map<String, dynamic> m) {
@@ -128,6 +142,8 @@ class PageElement {
       fontSize: d('fontSize', 12).clamp(6.0, 200.0),
       label: m['label'] as String? ?? '',
       locked: m['locked'] as bool? ?? false,
+      square: m['square'] as bool? ?? false,
+      everyPage: m['everyPage'] as bool? ?? true,
       color: RegExp(r'^[0-9a-fA-F]{6}$').hasMatch(color) ? color : '000000',
       bold: m['bold'] as bool? ?? false,
       align: const ['left', 'center', 'right'].contains(align)
@@ -186,7 +202,7 @@ class PageSetup {
   PageSetup fitMargins({double gap = 8}) {
     double? headerEnd, footerStart;
     for (final raw in elements) {
-      if (raw.behind) continue;
+      if (raw.behind || raw.square || !raw.everyPage) continue;
       final (_, y0, _, y1) = placed(raw).bounds;
       final middle = (y0 + y1) / 2;
       if (middle < pageHeight * 0.3) {

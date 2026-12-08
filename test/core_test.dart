@@ -135,6 +135,30 @@ void main() {
     expect(behind.fitMargins().top, behind.top);
   });
 
+  test('first page pictures and square wrapping', () {
+    PageElement pic({bool square = false}) => PageElement(
+        isImage: true,
+        data: 'data:image/png;width=50;base64,$png',
+        x: 100,
+        y: 200,
+        width: 100,
+        everyPage: false,
+        square: square);
+    final html =
+        buildHtml([template, template], PageSetup(elements: [pic()]));
+    expect('position:absolute'.allMatches(html).length, 2);
+    expect(html, isNot(contains('class="el"')));
+    final flow = buildHtml([template], PageSetup(elements: [pic(square: true)]));
+    expect(flow, contains('float:'));
+    expect(buildDocx([template, template], PageSetup(elements: [pic()]))
+        .take(2), [0x50, 0x4B]);
+    final again = PageElement.fromMap(pic(square: true).toMap());
+    expect(again.square, true);
+    expect(again.everyPage, false);
+    // Pictures on the first page only do not move the margins.
+    expect(PageSetup(elements: [pic()..y = 5]).padOverlapsText, false);
+  });
+
   test('rotated text is one line and keeps its label', () {
     final text = PageElement(
         isImage: false,

@@ -1,6 +1,7 @@
 // Pure Dart document engine: placeholders, DOCX, HTML (for PDF).
 // Bangla must be Unicode text; legacy ANSI Bangla fonts are not supported.
 import 'dart:convert';
+import 'dart:math';
 import 'package:archive/archive.dart';
 import 'images.dart';
 import 'page_setup.dart';
@@ -259,6 +260,102 @@ List<int> buildDocx(List<List<Para>> docs,
         '${_graphic(rId, ++drawings, cx, cy)}</wp:inline></w:drawing></w:r>';
   }
 
+  // Pad items on every page live in the page header. The others are anchored
+  // to the first paragraph of each document, so they show on its first page.
+  final header = StringBuffer();
+  final headerRels = StringBuffer();
+  final bodyRels = StringBuffer();
+  final floating = <int>[];
+
+  String padRun(int i, PageElement e, {required bool inHeader}) {
+    final order = e.behind ? i + 1 : 1000 + i;
+    if (e.isImage) {
+      final picture = Picture.fromUri(e.data)!;
+      media['word/media/pad$i.${picture.extension}'] = picture.bytes;
+      final cx = _emu(e.width), cy = _emu(e.height);
+      final square = !inHeader && e.square;
+      final dist = square
+          ? 'distT="38100" distB="38100" distL="76200" distR="76200"'
+          : 'distT="0" distB="0" distL="0" distR="0"';
+      final id = inHeader ? 9000 + i : ++drawings;
+      return '<w:r><w:drawing><wp:anchor $dist simplePos="0" '
+          'relativeHeight="$order" behindDoc="${e.behind ? 1 : 0}" '
+          'locked="0" layoutInCell="1" allowOverlap="1">'
+          '<wp:simplePos x="0" y="0"/>'
+          '<wp:positionH relativeFrom="page">'
+          '<wp:posOffset>${_emu(e.x)}</wp:posOffset></wp:positionH>'
+          '<wp:positionV relativeFrom="page">'
+          '<wp:posOffset>${_emu(e.y)}</wp:posOffset></wp:positionV>'
+          '<wp:extent cx="$cx" cy="$cy"/>'
+          '${square ? '<wp:wrapSquare wrapText="bothSides"/>' : '<wp:wrapNone/>'}'
+          '${_graphic(inHeader ? 'pad$i' : 'padb$i', id, cx, cy, alpha: (e.opacity * 100000).round(), rotation: (e.angle * 60000).round())}'
+          '</wp:anchor></w:drawing></w:r>';
+    }
+    if (e.angle != 0) {
+      // Word does not rotate the text of a text box, so rotated text is drawn
+      // as WordArt, the same way Word makes its own watermarks.
+      final text = e.data.replaceAll('\n', ' ');
+      // The designer sets the width of rotated text to the width of its line.
+      final width = e.width;
+      final height = e.fontSize * 1.2;
+      return '<w:r><w:pict>'
+          '<v:shapetype id="_x0000_t136" coordsize="21600,21600" o:spt="136" '
+          'path="m0,0l21600,0m0,21600l21600,21600e">'
+          '<v:path textpathok="t"/><v:textpath on="t" fitshape="t"/>'
+          '</v:shapetype><v:shape id="pad$i" type="#_x0000_t136" '
+          'style="position:absolute;margin-left:${e.x}pt;'
+          'margin-top:${e.y + (e.height - height) / 2}pt;width:${width}pt;'
+          'height:${height}pt;rotation:${e.angle};'
+          'z-index:${e.behind ? -251650000 + i : 251650000 + i};'
+          'mso-position-horizontal-relative:page;'
+          'mso-position-vertical-relative:page" fillcolor="#${e.color}" '
+          'stroked="f"><v:fill opacity="${e.opacity}"/>'
+          '<v:textpath style="font-family:&quot;$banglaFont&quot;;font-size:1pt'
+          '${e.bold ? ';font-weight:bold' : ''}" string="${_x(text)}"/>'
+          '</v:shape></w:pict></w:r>';
+    }
+    // Word text boxes have no simple opacity, so the colour is made lighter.
+    final color = [0, 2, 4].map((at) {
+      final value = int.parse(e.color.substring(at, at + 2), radix: 16);
+      return (255 - (255 - value) * e.opacity)
+          .round()
+          .toRadixString(16)
+          .padLeft(2, '0');
+    }).join();
+    final lines = e.data.split('\n').map((line) {
+      final run = _docxRun(Run(line, {
+        'size': '${e.fontSize}',
+        'color': '#$color',
+        if (e.bold) 'bold': true,
+      }));
+      return '<w:p><w:pPr><w:spacing w:after="0" w:line="240" '
+          'w:lineRule="auto"/><w:jc w:val="${e.align}"/></w:pPr>$run</w:p>';
+    }).join();
+    return '<w:r><w:pict><v:rect id="pad$i" style="position:absolute;'
+        'margin-left:${e.x}pt;margin-top:${e.y}pt;width:${e.width}pt;'
+        'height:${e.height * 1.15}pt;rotation:${e.angle};'
+        'z-index:${e.behind ? -251650000 + i : 251650000 + i};'
+        'mso-position-horizontal-relative:page;'
+        'mso-position-vertical-relative:page" filled="f" stroked="f">'
+        '<v:textbox inset="0,0,0,0"><w:txbxContent>$lines</w:txbxContent>'
+        '</v:textbox></v:rect></w:pict></w:r>';
+  }
+
+  for (var i = 0; i < setup.elements.length; i++) {
+    final e = setup.placed(setup.elements[i]);
+    if (e.isImage) {
+      final picture = Picture.fromUri(e.data)!;
+      final relation = '<Relationship Id="${e.everyPage ? 'pad' : 'padb'}$i" '
+          'Type="$rel/image" Target="media/pad$i.${picture.extension}"/>';
+      (e.everyPage ? headerRels : bodyRels).write(relation);
+    }
+    if (e.everyPage) {
+      header.write(padRun(i, e, inHeader: true));
+    } else {
+      floating.add(i);
+    }
+  }
+
   final body = StringBuffer();
   var orderedLists = 0; // each separate numbered list restarts at 1
   var inOrdered = false;
@@ -298,82 +395,13 @@ List<int> buildDocx(List<List<Para>> docs,
               ? imageRun(r.attrs['_image'] as String)
               : _docxRun(r))
           .join();
-      body.write('<w:p><w:pPr>$p</w:pPr>$runs</w:p>');
-    }
-  }
-
-  // The pad lives in the page header so that it repeats on every page.
-  final header = StringBuffer();
-  final headerRels = StringBuffer();
-  for (var i = 0; i < setup.elements.length; i++) {
-    final e = setup.placed(setup.elements[i]);
-    final order = e.behind ? i + 1 : 1000 + i;
-    if (e.isImage) {
-      final picture = Picture.fromUri(e.data)!;
-      final name = 'media/pad$i.${picture.extension}';
-      media['word/$name'] = picture.bytes;
-      headerRels.write(
-          '<Relationship Id="pad$i" Type="$rel/image" Target="$name"/>');
-      final cx = _emu(e.width), cy = _emu(e.height);
-      header.write('<w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" '
-          'distR="0" simplePos="0" relativeHeight="$order" '
-          'behindDoc="${e.behind ? 1 : 0}" locked="0" layoutInCell="1" '
-          'allowOverlap="1"><wp:simplePos x="0" y="0"/>'
-          '<wp:positionH relativeFrom="page">'
-          '<wp:posOffset>${_emu(e.x)}</wp:posOffset></wp:positionH>'
-          '<wp:positionV relativeFrom="page">'
-          '<wp:posOffset>${_emu(e.y)}</wp:posOffset></wp:positionV>'
-          '<wp:extent cx="$cx" cy="$cy"/><wp:wrapNone/>'
-          '${_graphic('pad$i', 9000 + i, cx, cy, alpha: (e.opacity * 100000).round(), rotation: (e.angle * 60000).round())}'
-          '</wp:anchor></w:drawing></w:r>');
-    } else if (e.angle != 0) {
-      // Word does not rotate the text of a text box, so rotated text is drawn
-      // as WordArt, the same way Word makes its own watermarks.
-      final text = e.data.replaceAll('\n', ' ');
-      // The designer sets the width of rotated text to the width of its line.
-      final width = e.width;
-      final height = e.fontSize * 1.2;
-      header.write('<w:r><w:pict>'
-          '<v:shapetype id="_x0000_t136" coordsize="21600,21600" o:spt="136" '
-          'path="m0,0l21600,0m0,21600l21600,21600e">'
-          '<v:path textpathok="t"/><v:textpath on="t" fitshape="t"/>'
-          '</v:shapetype><v:shape id="pad$i" type="#_x0000_t136" '
-          'style="position:absolute;margin-left:${e.x + (e.width - width) / 2}pt;'
-          'margin-top:${e.y + (e.height - height) / 2}pt;width:${width}pt;'
-          'height:${height}pt;rotation:${e.angle};'
-          'z-index:${e.behind ? -251650000 + i : 251650000 + i};'
-          'mso-position-horizontal-relative:page;'
-          'mso-position-vertical-relative:page" fillcolor="#${e.color}" '
-          'stroked="f"><v:fill opacity="${e.opacity}"/>'
-          '<v:textpath style="font-family:&quot;$banglaFont&quot;;font-size:1pt'
-          '${e.bold ? ';font-weight:bold' : ''}" string="${_x(text)}"/>'
-          '</v:shape></w:pict></w:r>');
-    } else {
-      // Word text boxes have no simple opacity, so the colour is made lighter.
-      final color = [0, 2, 4].map((at) {
-        final value = int.parse(e.color.substring(at, at + 2), radix: 16);
-        return (255 - (255 - value) * e.opacity)
-            .round()
-            .toRadixString(16)
-            .padLeft(2, '0');
-      }).join();
-      final lines = e.data.split('\n').map((line) {
-        final run = _docxRun(Run(line, {
-          'size': '${e.fontSize}',
-          'color': '#$color',
-          if (e.bold) 'bold': true,
-        }));
-        return '<w:p><w:pPr><w:spacing w:after="0" w:line="240" '
-            'w:lineRule="auto"/><w:jc w:val="${e.align}"/></w:pPr>$run</w:p>';
-      }).join();
-      header.write('<w:r><w:pict><v:rect id="pad$i" style="position:absolute;'
-          'margin-left:${e.x}pt;margin-top:${e.y}pt;width:${e.width}pt;'
-          'height:${e.height * 1.15}pt;rotation:${e.angle};'
-          'z-index:${e.behind ? -251650000 + i : 251650000 + i};'
-          'mso-position-horizontal-relative:page;'
-          'mso-position-vertical-relative:page" filled="f" stroked="f">'
-          '<v:textbox inset="0,0,0,0"><w:txbxContent>$lines</w:txbxContent>'
-          '</v:textbox></v:rect></w:pict></w:r>');
+      final lead = i == 0
+          ? floating
+              .map((n) => padRun(n, setup.placed(setup.elements[n]),
+                  inHeader: false))
+              .join()
+          : '';
+      body.write('<w:p><w:pPr>$p</w:pPr>$lead$runs</w:p>');
     }
   }
 
@@ -413,7 +441,7 @@ List<int> buildDocx(List<List<Para>> docs,
     'word/_rels/document.xml.rels': '<Relationships xmlns="$pkg/relationships">'
         '<Relationship Id="rId1" Type="$rel/numbering" Target="numbering.xml"/>'
         '${header.isEmpty ? '' : '<Relationship Id="rId2" Type="$rel/header" Target="header1.xml"/>'}'
-        '$imageRels</Relationships>',
+        '$imageRels$bodyRels</Relationships>',
     'word/numbering.xml': '<w:numbering $ns>'
         '${abstractNum(0, 'bullet')}${abstractNum(1, 'decimal')}$nums'
         '</w:numbering>',
@@ -466,10 +494,25 @@ String _htmlRun(Run r, PageSetup setup) {
   return '<span style="$css">${_x(r.text)}</span>';
 }
 
-String _htmlElement(PageElement e) {
+/// A picture around which the text flows. It floats at the left or the right
+/// edge of the text, at the height where it was placed.
+String _htmlFloat(PageElement e, PageSetup setup) {
+  final onLeft = e.x + e.width / 2 < setup.pageWidth / 2;
+  final top = max(0.0, e.y - setup.top * 72);
+  final side = onLeft
+      ? 'float:left;margin:${top}pt 8pt 4pt ${max(0.0, e.x - setup.left * 72)}pt'
+      : 'float:right;margin:${top}pt '
+          '${max(0.0, setup.pageWidth - setup.right * 72 - e.x - e.width)}pt '
+          '4pt 8pt';
+  return '<img src="${Picture.fromUri(e.data)!.uri}" style="$side;'
+      'width:${e.width}pt;height:${e.height}pt;opacity:${e.opacity};'
+      'transform:rotate(${e.angle}deg)">';
+}
+
+String _htmlElement(PageElement e, {bool absolute = false}) {
   final box = 'left:${e.x}pt;top:${e.y}pt;width:${e.width}pt;'
       'opacity:${e.opacity};transform:rotate(${e.angle}deg);'
-      'z-index:${e.behind ? -1 : 1}';
+      'z-index:${e.behind ? -1 : 1}${absolute ? ';position:absolute' : ''}';
   if (e.isImage) {
     return '<img class="el" src="${Picture.fromUri(e.data)!.uri}" '
         'style="$box;height:${e.height}pt">';
@@ -486,15 +529,27 @@ String _htmlElement(PageElement e) {
 String buildHtml(List<List<Para>> docs,
     [PageSetup setup = const PageSetup()]) {
   final body = StringBuffer();
+  final placed = [for (final e in setup.elements) setup.placed(e)];
   // Fixed elements are repeated by Edge on every printed page.
-  for (final element in setup.elements) {
-    body.write(_htmlElement(setup.placed(element)));
+  for (final e in placed.where((e) => e.everyPage)) {
+    body.write(_htmlElement(e));
   }
+  final first = placed.where((e) => !e.everyPage && !e.square).toList();
+  final around = placed.where((e) => !e.everyPage && e.square).toList();
   for (var d = 0; d < docs.length; d++) {
-    body.write('<table${d == 0 ? '' : ' style="break-before:page"'}>'
+    // Items for the first page of this document, measured from the paper.
+    if (first.isNotEmpty) {
+      body.write('<div style="position:relative;height:0'
+          '${d == 0 ? '' : ';break-before:page'}">'
+          '${first.map((e) => _htmlElement(e, absolute: true)).join()}</div>');
+    }
+    body.write('<table${d == 0 || first.isNotEmpty ? '' : ' style="break-before:page"'}>'
         '<thead><tr><td><div style="height:${setup.top}in"></div></td></tr>'
         '</thead><tfoot><tr><td><div style="height:${setup.bottom}in"></div>'
         '</td></tr></tfoot><tbody><tr><td class="body">');
+    for (final e in around) {
+      body.write(_htmlFloat(e, setup));
+    }
     String? open;
     for (final para in docs[d]) {
       final a = para.attrs;

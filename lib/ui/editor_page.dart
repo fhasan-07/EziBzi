@@ -174,10 +174,64 @@ class _EditorPageState extends State<EditorPage> {
     }
   }
 
-  Future<void> _designPad() async {
-    final result = await Navigator.of(context).push(
-        MaterialPageRoute<PageSetup>(builder: (_) => PadDesigner(page)));
-    if (result != null && mounted) setState(() => page = result);
+  Future<void> _designPad({int? select}) async {
+    // A read-only copy of the text, drawn under the pad while it is designed.
+    final copy = QuillController(
+        document: Document.fromJson(jsonDecode(_content()) as List),
+        selection: const TextSelection.collapsed(offset: 0))
+      ..readOnly = true;
+    try {
+      final result = await Navigator.of(context).push(
+          MaterialPageRoute<PageSetup>(
+              builder: (_) => PadDesigner(page,
+                  select: select, textUnder: (s) => _textUnder(copy, s))));
+      if (result != null && mounted) setState(() => page = result);
+    } finally {
+      copy.dispose();
+    }
+  }
+
+  Widget _textUnder(QuillController controller, PageSetup s) => OverflowBox(
+        alignment: Alignment.topLeft,
+        minHeight: 0,
+        maxHeight: double.infinity,
+        child: QuillEditor.basic(
+          controller: controller,
+          config: QuillEditorConfig(
+            scrollable: false,
+            showCursor: false,
+            enableInteractiveSelection: false,
+            embedBuilders: [
+              ImageEmbed(onFloat: (a, b, c) {}, maxWidth: s.contentWidth)
+            ],
+            customStyles: _styles(),
+            padding: EdgeInsets.fromLTRB(
+                s.left * 72, s.top * 72, s.right * 72, s.bottom * 72),
+          ),
+        ),
+      );
+
+  /// Turns a picture in the text into a free picture: in front of the text,
+  /// behind it, or with the text flowing around it. It is then moved and
+  /// resized in the pad designer.
+  void _floatImage(String uri, int offset, String wrap) {
+    final picture = Picture.fromUri(uri);
+    if (picture == null) return;
+    editor.replaceText(
+        offset, 1, '', TextSelection.collapsed(offset: offset));
+    final e = PageElement(
+        isImage: true,
+        data: uri,
+        width: picture.width.clamp(30.0, page.pageWidth - 40).toDouble(),
+        behind: wrap == 'behind',
+        square: wrap == 'square',
+        everyPage: false,
+        label: 'Picture');
+    e
+      ..x = (page.pageWidth - e.width) / 2
+      ..y = page.top * 72 + 20;
+    setState(() => page = page.copyWith(elements: [...page.elements, e]));
+    _designPad(select: page.elements.length - 1);
   }
 
   Future<void> _preview() async {
@@ -245,7 +299,10 @@ class _EditorPageState extends State<EditorPage> {
                   config: QuillEditorConfig(
                     scrollable: false,
                     minHeight: page.contentHeight,
-                    embedBuilders: [ImageEmbed()],
+                    embedBuilders: [
+                      ImageEmbed(
+                          onFloat: _floatImage, maxWidth: page.contentWidth)
+                    ],
                     customStyles: _styles(),
                     padding: EdgeInsets.fromLTRB(page.left * 72, page.top * 72,
                         page.right * 72, page.bottom * 72),

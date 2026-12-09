@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'app_state.dart';
 import 'core/storage.dart';
+import 'core/windows_tools.dart';
 import 'ui/generate_page.dart';
 import 'ui/output_page.dart';
 import 'ui/templates_page.dart';
@@ -73,9 +74,13 @@ class Home extends StatelessWidget {
                   onPressed: () => showAboutDialog(
                     context: context,
                     applicationName: 'EziBzi',
-                    applicationVersion: '1.4.0',
+                    applicationVersion: appVersion,
                     applicationLegalese: 'Created by S M Fuad Hasan\n'
                         '© 2026 S M Fuad Hasan. MIT License.',
+                    children: const [
+                      SizedBox(height: 16),
+                      UpdateCheck(),
+                    ],
                   ),
                 ),
               ]),
@@ -101,4 +106,66 @@ class Home extends StatelessWidget {
           ]),
         ),
       );
+}
+
+
+/// The version of this program. Keep it the same as in pubspec.yaml.
+const appVersion = '1.5.0';
+
+/// "Check for updates" in the About window. It asks GitHub for the newest
+/// release and offers the download page; nothing is installed by itself.
+class UpdateCheck extends StatefulWidget {
+  const UpdateCheck({super.key});
+
+  @override
+  State<UpdateCheck> createState() => _UpdateCheckState();
+}
+
+class _UpdateCheckState extends State<UpdateCheck> {
+  bool busy = false;
+  String? message;
+  String? url;
+
+  Future<void> _check() async {
+    setState(() {
+      busy = true;
+      message = null;
+      url = null;
+    });
+    final release = await latestRelease();
+    if (!mounted) return;
+    setState(() {
+      busy = false;
+      if (release == null) {
+        message = 'Could not check. Connect to the internet and try again.';
+      } else if (isNewer(release.version, appVersion)) {
+        message = 'Version ${release.version} is available.';
+        url = release.url;
+      } else {
+        message = 'You have the latest version ($appVersion).';
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        OutlinedButton.icon(
+            onPressed: busy ? null : _check,
+            icon: const Icon(Icons.system_update_alt, size: 18),
+            label: const Text('Check for updates')),
+        if (busy)
+          const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: LinearProgressIndicator()),
+        if (message != null)
+          Padding(padding: const EdgeInsets.only(top: 8), child: Text(message!)),
+        if (url != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: FilledButton(
+                onPressed: () => openAddress(url!),
+                child: const Text('Open the download page')),
+          ),
+      ]);
 }

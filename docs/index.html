@@ -1,1 +1,113 @@
-
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f9ff">
+  <title>EziBzi – Offline DOCX & PDF Document Generator for Windows</title>
+  <meta name="description" content="Create personalized Word and PDF documents from reusable templates with EziBzi, an offline document generator for Windows. Enter data manually or import Excel and CSV files.">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <link rel="canonical" href="https://fhasan-07.github.io/EziBzi/">
+  <link rel="icon" type="image/png" href="../logo/ezibzi-logo.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="EziBzi">
+  <meta property="og:title" content="EziBzi – Offline DOCX & PDF Document Generator">
+  <meta property="og:description" content="Make personalized Word and PDF documents from templates on Windows, even when offline.">
+  <meta property="og:url" content="https://fhasan-07.github.io/EziBzi/">
+  <meta property="og:image" content="https://fhasan-07.github.io/EziBzi/logo/ezibzi-logo.png">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="EziBzi – Offline DOCX & PDF Document Generator">
+  <meta name="twitter:description" content="Create personalized DOCX and PDF documents from templates on Windows.">
+  <meta name="twitter:image" content="https://fhasan-07.github.io/EziBzi/logo/ezibzi-logo.png">
+  <script type="application/ld+json">
+  {
+    "@context":"https://schema.org",
+    "@type":"SoftwareApplication",
+    "name":"EziBzi",
+    "applicationCategory":"BusinessApplication",
+    "operatingSystem":"Windows",
+    "softwareVersion":"1.5.0",
+    "description":"An offline Windows application for creating personalized DOCX and PDF documents from reusable templates, with manual entry and Excel or CSV import.",
+    "url":"https://fhasan-07.github.io/EziBzi/",
+    "downloadUrl":"https://github.com/fhasan-07/EziBzi/releases/latest",
+    "license":"https://github.com/fhasan-07/EziBzi/blob/main/LICENSE",
+    "author":{"@type":"Person","name":"S M Fuad Hasan"}
+  }
+  </script>
+  <style>
+    :root{color-scheme:light;--ink:#17213b;--muted:#59657d;--blue:#2864e8;--blue2:#1748b7;--paper:#fff;--bg:#f5f7fc;--line:#e4e9f3;--soft:#edf3ff}
+    *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif}
+    a{color:var(--blue);text-decoration:none}a:hover{text-decoration:underline}.wrap{width:min(1100px,calc(100% - 40px));margin:auto}
+    header{background:rgba(255,255,255,.92);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5;backdrop-filter:blur(12px)}
+    .nav{height:76px;display:flex;align-items:center;justify-content:space-between;gap:20px}.brand{display:flex;align-items:center;gap:12px;color:var(--ink);font-weight:800;font-size:1.25rem}.brand img{width:46px;height:46px;object-fit:contain}.navlinks{display:flex;gap:22px;align-items:center}.navlinks a{font-size:.94rem;color:var(--muted);font-weight:600}
+    .hero{padding:78px 0 66px;background:radial-gradient(ellipse at 82% 18%,#e4edff 0,transparent 36%),linear-gradient(180deg,#fff 0%,#f5f7fc 100%)}.hero-grid{display:grid;grid-template-columns:1.3fr .7fr;gap:44px;align-items:center}
+    .eyebrow{display:inline-block;background:#fff3dc;color:#80500a;border:1px solid #f5dfb6;border-radius:99px;padding:5px 12px;font-size:.82rem;font-weight:750;letter-spacing:.02em}
+    h1{font-size:clamp(2.4rem,5.2vw,4.4rem);line-height:1.08;letter-spacing:-.045em;margin:18px 0}.lead{font-size:1.18rem;color:var(--muted);max-width:650px}
+    .actions{display:flex;flex-wrap:wrap;gap:12px;margin:28px 0 18px}.btn{display:inline-flex;align-items:center;justify-content:center;border-radius:12px;padding:12px 19px;font-weight:750;border:1px solid var(--line);background:white;color:var(--ink)}.btn.primary{background:var(--blue);border-color:var(--blue);color:white}.btn.primary:hover{background:var(--blue2);text-decoration:none}.btn:hover{text-decoration:none;border-color:#9eb8ef}
+    .small{font-size:.9rem;color:var(--muted)}.logo-panel{background:#fff;border:1px solid var(--line);border-radius:28px;padding:26px;box-shadow:0 18px 55px rgba(30,55,100,.08);text-align:center}.logo-panel img{width:min(100%,270px);height:auto}.logo-panel p{color:var(--muted);margin:8px 0 0}
+    section{padding:66px 0}.section-head{max-width:700px;margin-bottom:30px}h2{font-size:clamp(1.8rem,3vw,2.5rem);line-height:1.2;letter-spacing:-.03em;margin:0 0 12px}.section-head p{color:var(--muted);margin:0}
+    .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}.card{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:23px}.card .symbol{width:42px;height:42px;border-radius:12px;background:var(--soft);display:grid;place-items:center;font-size:1.25rem;margin-bottom:14px}.card h3{margin:0 0 8px;font-size:1.08rem}.card p{margin:0;color:var(--muted);font-size:.96rem}
+    .steps{counter-reset:step;display:grid;grid-template-columns:repeat(3,1fr);gap:18px}.step{background:#fff;border:1px solid var(--line);border-radius:16px;padding:22px}.step:before{counter-increment:step;content:counter(step);display:grid;place-items:center;width:34px;height:34px;background:var(--blue);color:white;border-radius:50%;font-weight:800;margin-bottom:12px}.step h3{margin:0 0 7px}.step p{margin:0;color:var(--muted)}
+    .download{background:#17213b;color:#fff;border-radius:24px;padding:34px;display:grid;grid-template-columns:1fr auto;align-items:center;gap:25px}.download p{color:#d0d8e9;margin:8px 0 0}.download .btn{background:#fff;color:#17213b;border-color:#fff}.download .btn.primary{background:#f6b443;color:#1e2a43;border-color:#f6b443}
+    .notice{background:#fff9eb;border:1px solid #f2dfb7;color:#6b4b12;padding:14px 17px;border-radius:12px;margin-top:18px;font-size:.92rem}
+    .faq{display:grid;grid-template-columns:1fr 1fr;gap:14px}.faq details{background:#fff;border:1px solid var(--line);border-radius:14px;padding:17px 19px}.faq summary{font-weight:750;cursor:pointer}.faq p{color:var(--muted);margin:10px 0 0}
+    footer{border-top:1px solid var(--line);padding:28px 0;color:var(--muted);font-size:.92rem}.foot{display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap}
+    @media(max-width:780px){.hero-grid{grid-template-columns:1fr}.logo-panel{max-width:340px}.cards,.steps{grid-template-columns:1fr 1fr}.download{grid-template-columns:1fr}.navlinks{gap:12px}.navlinks a:nth-child(2){display:none}}
+    @media(max-width:540px){.wrap{width:min(100% - 28px,1100px)}.nav{height:66px}.brand img{width:39px;height:39px}.navlinks a{font-size:.82rem}.hero{padding:54px 0 45px}.cards,.steps,.faq{grid-template-columns:1fr}section{padding:48px 0}.download{padding:25px}.actions .btn{width:100%}}
+  </style>
+</head>
+<body>
+<header><div class="wrap nav">
+  <a class="brand" href="./" aria-label="EziBzi home"><img src="../logo/ezibzi-logo.png" alt="EziBzi logo"><span>EziBzi</span></a>
+  <nav class="navlinks" aria-label="Main navigation"><a href="#features">Features</a><a href="#how-it-works">How it works</a><a href="#download">Download</a><a href="https://github.com/fhasan-07/EziBzi">GitHub</a></nav>
+</div></header>
+<main>
+  <section class="hero"><div class="wrap hero-grid">
+    <div>
+      <span class="eyebrow">Windows desktop app · Works offline</span>
+      <h1>Make repeated documents, <span style="color:var(--blue)">the easier way.</span></h1>
+      <p class="lead">EziBzi helps you create personalized Word and PDF documents from reusable templates. Fill in details yourself or import rows from an Excel or CSV file.</p>
+      <div class="actions"><a class="btn primary" href="https://github.com/fhasan-07/EziBzi/releases/latest">Download for Windows</a><a class="btn" href="#how-it-works">See how it works</a></div>
+      <p class="small">Latest listed release: 1.5.0 · Windows only · No account required</p>
+    </div>
+    <div class="logo-panel"><img src="../logo/ezibzi-logo.png" alt="EziBzi application logo"><p>Personalized documents from your own templates.</p></div>
+  </div></section>
+  <section id="features"><div class="wrap">
+    <div class="section-head"><h2>Everything focused on document creation</h2><p>Build a template once, then use it to prepare similar documents with different information.</p></div>
+    <div class="cards">
+      <article class="card"><div class="symbol">▤</div><h3>Reusable templates</h3><p>Write a document once and add placeholders such as <code>{{Name}}</code> wherever information should change.</p></article>
+      <article class="card"><div class="symbol">⇄</div><h3>Excel and CSV import</h3><p>Use spreadsheet rows to fill in template placeholders for multiple records.</p></article>
+      <article class="card"><div class="symbol">▣</div><h3>DOCX and PDF output</h3><p>Generate editable Word documents, PDF files, or both from your template.</p></article>
+      <article class="card"><div class="symbol">✎</div><h3>Document and page design</h3><p>Work with text, pictures, page setup, headers, footers, signatures, and watermarks.</p></article>
+      <article class="card"><div class="symbol">⌁</div><h3>Local storage</h3><p>Templates and settings are stored on your Windows PC. The app itself works offline.</p></article>
+      <article class="card"><div class="symbol">বাংলা</div><h3>Unicode Bangla</h3><p>Use Unicode Bangla text. Legacy ANSI/Bijoy-style Bangla fonts are not supported.</p></article>
+    </div>
+  </div></section>
+  <section id="how-it-works" style="background:#fff"><div class="wrap">
+    <div class="section-head"><h2>How EziBzi works</h2><p>Three basic steps take you from a reusable template to finished files.</p></div>
+    <div class="steps">
+      <article class="step"><h3>Create a template</h3><p>Open Templates, add a template, write your document, and insert placeholders such as <code>{{Name}}</code>.</p></article>
+      <article class="step"><h3>Enter or import data</h3><p>Open Generate, choose the template, then enter values manually or select an Excel or CSV file.</p></article>
+      <article class="step"><h3>Generate your files</h3><p>Choose DOCX, PDF, or both, select an output folder, and find the results in Output.</p></article>
+    </div>
+  </div></section>
+  <section id="download"><div class="wrap">
+    <div class="download"><div><h2>Get EziBzi for Windows</h2><p>Open the latest GitHub release to choose the Windows installer or portable ZIP package.</p></div><div class="actions" style="margin:0"><a class="btn primary" href="https://github.com/fhasan-07/EziBzi/releases/latest">View latest release</a></div></div>
+    <div class="notice"><strong>Compatibility:</strong> EziBzi currently supports Windows. Android and Linux are not supported. The app works offline, but some PDF features rely on Microsoft Edge being available. Please read the release notes and known limitations before use.</div>
+  </div></section>
+  <section id="faq" style="background:#fff"><div class="wrap">
+    <div class="section-head"><h2>Frequently asked questions</h2></div>
+    <div class="faq">
+      <details><summary>Does EziBzi need an internet connection?</summary><p>The application itself works offline. Internet access is needed to build the app and to check for updates or visit online links.</p></details>
+      <details><summary>Which file formats can it create?</summary><p>EziBzi can generate Microsoft Word DOCX and PDF documents.</p></details>
+      <details><summary>Can I create many documents from a spreadsheet?</summary><p>Yes. The Generate screen can use Excel or CSV data. The current README notes that only the first Excel sheet is used.</p></details>
+      <details><summary>Where is my data stored?</summary><p>Templates and settings are stored locally in your Windows user profile at %APPDATA%\\EziBzi\\ezibzi.db. Spreadsheet data and entered values are not saved by the app.</p></details>
+      <details><summary>Does EziBzi support Android?</summary><p>No. The current version is for Windows desktop only.</p></details>
+      <details><summary>Where can I report a problem?</summary><p>Visit the <a href="https://github.com/fhasan-07/EziBzi/issues">GitHub Issues page</a> and provide steps to reproduce the problem. Do not upload private documents or personal data.</p></details>
+    </div>
+  </div></section>
+</main>
+<footer><div class="wrap foot"><span>© <span id="year">2026</span> EziBzi · Created by S M Fuad Hasan</span><span><a href="https://github.com/fhasan-07/EziBzi">Source code</a> · <a href="https://github.com/fhasan-07/EziBzi/blob/main/LICENSE">MIT License</a> · <a href="https://github.com/fhasan-07/EziBzi/releases">Releases</a></span></div></footer>
+<script>document.getElementById('year').textContent = new Date().getFullYear();</script>
+</body>
+</html>

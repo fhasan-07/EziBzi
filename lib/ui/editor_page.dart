@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_quill/flutter_quill.dart';
@@ -8,6 +9,7 @@ import '../core/engine.dart';
 import '../core/images.dart';
 import '../core/page_setup.dart';
 import '../core/storage.dart';
+import '../core/windows_tools.dart';
 import 'image_embed.dart';
 import 'pad_designer.dart';
 import 'page_dialog.dart';
@@ -111,7 +113,23 @@ class _EditorPageState extends State<EditorPage> {
   Future<void> _insertImage() async {
     final file = await openFile(acceptedTypeGroups: imageTypes);
     if (file == null) return;
-    final picture = Picture.fromBytes(await file.readAsBytes());
+    _putImage(await file.readAsBytes());
+  }
+
+  /// Pastes the picture that is on the clipboard, for example one copied from
+  /// a Word document, a web page or the Snipping Tool.
+  Future<void> _pasteImage() async {
+    final bytes = await clipboardImage();
+    if (!mounted) return;
+    if (bytes == null) {
+      return _message('There is no picture on the clipboard. Copy a picture '
+          'first, then press Paste image.');
+    }
+    _putImage(bytes);
+  }
+
+  void _putImage(Uint8List bytes) {
+    final picture = Picture.fromBytes(bytes);
     if (!mounted) return;
     if (picture == null) return _message('Choose a PNG or JPEG image.');
     if (picture.bytes.length > 3 * 1024 * 1024) {
@@ -390,6 +408,10 @@ class _EditorPageState extends State<EditorPage> {
                       onPressed: _insertImage,
                       icon: const Icon(Icons.image_outlined),
                       label: const Text('Insert image')),
+                  OutlinedButton.icon(
+                      onPressed: _pasteImage,
+                      icon: const Icon(Icons.content_paste),
+                      label: const Text('Paste image')),
                   OutlinedButton.icon(
                       onPressed: _pageSetup,
                       icon: const Icon(Icons.crop_portrait),

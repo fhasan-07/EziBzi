@@ -1,11 +1,18 @@
-# EziBzi 1.4.0
+# EziBzi 1.5.0
 
 Created by **S M Fuad Hasan**.
 
 A small offline app that makes personalised DOCX and PDF documents from
 templates with `{{Placeholders}}`. For Windows.
 
-**Status:** 1.4.0 changes still need testing on Windows.
+**Status:** 1.5.0 changes still need testing on Windows.
+
+## New in 1.5.0
+Check for updates in the About window. Paste image button in the editor (a
+picture copied from Word, a web page or the Snipping Tool). Share buttons on
+the Output page (copy the files to the clipboard, copy and open the email
+program, show in folder). No new packages: Windows PowerShell and Explorer are
+used.
 
 ## New in 1.4.0
 Click a picture in the text to get corner handles and options: Square (text

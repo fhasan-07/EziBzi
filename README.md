@@ -1,4 +1,4 @@
-# EziBzi 1.5.0
+# EziBzi 1.5.1
 
 Created by **S M Fuad Hasan**.
 
@@ -6,6 +6,10 @@ A small offline app that makes personalised DOCX and PDF documents from
 templates with `{{Placeholders}}`. For Windows.
 
 **Status:** 1.5.0 changes still need testing on Windows.
+
+## New in 1.5.1
+The EziBzi logo is shown in the app (side bar and About window). The website
+in `docs/` is fixed (logo paths, `robots.txt`, `sitemap.xml`).
 
 ## New in 1.5.0
 Check for updates in the About window. Paste image button in the editor (a
@@ -79,9 +83,11 @@ Spreadsheet data and entered values are not saved by the app.
 ## Limits
 - Bangla must be Unicode. Old ANSI Bangla fonts (Bijoy style) are not supported.
 - No tables. Imported tables become tab-separated lines.
-- Body images are in line with text. Pad items can be anywhere, in front or
-  behind, and repeat on every page. Tight or square text wrapping is not
-  supported.
+- Body images are in line with text until you click them and choose Square
+  (text flows around), In front of or Behind text. Pad items can be anywhere
+  and repeat on every page, or show on the first page only. Square wrapping
+  hugs the left or right edge of the text and the editor does not show it
+  (Exact preview does).
 - The PDF is the reference; Microsoft Word may differ slightly.
 - Exact preview leaves a temporary PDF until the next preview.
 - Word import does not keep footers, text boxes, floating positions or page

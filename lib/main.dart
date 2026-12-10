@@ -27,7 +27,7 @@ class EziBziApp extends StatelessWidget {
   ThemeData _theme(Brightness brightness) => ThemeData(
         colorScheme: ColorScheme.fromSeed(
             seedColor: const Color(0xFF176B5B), brightness: brightness),
-        fontFamilyFallback: const ['Nirmala UI'],
+        fontFamilyFallback: const ['Nirmala UI', 'Noto Sans Bengali', 'Lohit Bengali'],
         inputDecorationTheme:
             const InputDecorationTheme(border: OutlineInputBorder()),
       );
@@ -124,7 +124,7 @@ class Home extends StatelessWidget {
 
 
 /// The version of this program. Keep it the same as in pubspec.yaml.
-const appVersion = '1.5.1';
+const appVersion = '1.6.0';
 
 /// "Check for updates" in the About window. It asks GitHub for the newest
 /// release and offers the download page; nothing is installed by itself.

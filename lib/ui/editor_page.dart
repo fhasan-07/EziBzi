@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
@@ -123,7 +124,8 @@ class _EditorPageState extends State<EditorPage> {
     if (!mounted) return;
     if (bytes == null) {
       return _message('There is no picture on the clipboard. Copy a picture '
-          'first, then press Paste image.');
+          'first, then press Paste image.'
+          '${Platform.isLinux ? ' On Linux this needs xclip or wl-clipboard.' : ''}');
     }
     _putImage(bytes);
   }
@@ -262,7 +264,7 @@ class _EditorPageState extends State<EditorPage> {
   DefaultStyles _styles() {
     const base = TextStyle(
         fontFamily: latinFont,
-        fontFamilyFallback: [banglaFont],
+        fontFamilyFallback: [banglaFont, ...fallbackFonts],
         fontSize: 12,
         height: 1.2,
         color: Colors.black,

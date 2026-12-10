@@ -1,7 +1,7 @@
 name: ezibzi
 description: EziBzi, a small offline document generator created BY S M Fuad Hasan.
 publish_to: none
-version: 1.5.1
+version: 1.6.0
 
 environment:
   sdk: ^3.11.0

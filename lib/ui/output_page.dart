@@ -64,7 +64,7 @@ class OutputPage extends StatelessWidget {
     final copied = await copyFilesToClipboard(existing);
     if (!context.mounted) return;
     if (!copied) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(Platform.isLinux
               ? 'Could not copy. Install xclip (or wl-clipboard on Wayland), '
                   'or use Show in folder.'

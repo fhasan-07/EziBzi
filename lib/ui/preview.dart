@@ -32,7 +32,7 @@ Future<void> showPreview(
     final file = File('${dir.path}${Platform.pathSeparator}'
         'preview-${DateTime.now().millisecondsSinceEpoch}.pdf');
     await file.writeAsBytes(bytes);
-    await openInWindows(file.path);
+    await openPath(file.path);
     message('Preview opened: ${countPdfPages(bytes)} page(s).');
   } catch (e) {
     message('Preview failed: $e');

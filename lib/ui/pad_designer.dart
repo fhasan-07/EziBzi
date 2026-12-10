@@ -52,7 +52,7 @@ class PadElementContent extends StatelessWidget {
                   : TextAlign.center,
           style: TextStyle(
               fontFamily: latinFont,
-              fontFamilyFallback: const [banglaFont],
+              fontFamilyFallback: const [banglaFont, ...fallbackFonts],
               fontSize: e.fontSize * scale,
               height: 1.3,
               color: Color(int.parse('FF${e.color}', radix: 16)),
@@ -87,7 +87,7 @@ double _textWidth(PageElement e) {
         text: e.data.replaceAll('\n', ' '),
         style: TextStyle(
             fontFamily: latinFont,
-            fontFamilyFallback: const [banglaFont],
+            fontFamilyFallback: const [banglaFont, ...fallbackFonts],
             fontSize: e.fontSize,
             fontWeight: e.bold ? FontWeight.bold : FontWeight.normal)),
     textDirection: TextDirection.ltr,

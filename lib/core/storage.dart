@@ -36,8 +36,13 @@ class Storage {
   }
 
   factory Storage.open() {
-    final base = Platform.environment['APPDATA'] ?? Directory.current.path;
-    final dir = Directory('$base${Platform.pathSeparator}EziBzi')
+    // Windows: %APPDATA%\\EziBzi. Linux: ~/.local/share/EziBzi.
+    final env = Platform.environment;
+    final home = env['HOME'];
+    final base = Platform.isWindows
+        ? env['APPDATA']
+        : env['XDG_DATA_HOME'] ?? (home == null ? null : '$home/.local/share');
+    final dir = Directory('${base ?? Directory.current.path}${Platform.pathSeparator}EziBzi')
       ..createSync(recursive: true);
     return Storage(
         sqlite3.open('${dir.path}${Platform.pathSeparator}ezibzi.db'));

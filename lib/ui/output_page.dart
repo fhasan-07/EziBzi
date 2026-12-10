@@ -12,7 +12,7 @@ class OutputPage extends StatelessWidget {
 
   Future<void> _open(BuildContext context, String path) async {
     if (File(path).existsSync() || Directory(path).existsSync()) {
-      await openInWindows(path);
+      await openPath(path);
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('It was moved or deleted.')));
@@ -65,7 +65,10 @@ class OutputPage extends StatelessWidget {
     if (!context.mounted) return;
     if (!copied) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Could not copy. Use Show in folder instead.')));
+          content: Text(Platform.isLinux
+              ? 'Could not copy. Install xclip (or wl-clipboard on Wayland), '
+                  'or use Show in folder.'
+              : 'Could not copy. Use Show in folder instead.')));
       return;
     }
     if (choice == 'mail') {

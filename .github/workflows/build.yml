@@ -1,4 +1,4 @@
-name: Build EziBzi for Windows, Android & Linux
+name: Build EziBzi for Windows & Linux
 on: [push, workflow_dispatch]
 # The build runs other people's code, so it gets read access only.
 permissions:
@@ -92,10 +92,85 @@ jobs:
           name: package-versions
           path: pubspec.lock
 
+  build-linux:
+    # Ubuntu 22.04 keeps the program compatible with Ubuntu 22.04+, Debian 12+, Mint 21+.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          channel: stable
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libstdc++-12-dev
+      - run: flutter create --platforms=linux --project-name ezibzi .
+      - run: rm -f test/widget_test.dart
+      - name: Set the application id and window class
+        run: |
+          sed -i 's/com\.example\.ezibzi/io.github.fhasan07.ezibzi/g' linux/CMakeLists.txt
+          sed -i 's/"ezibzi"/"EziBzi"/g' linux/runner/my_application.cc
+      - run: flutter pub get
+      - run: flutter build linux --release
+
+      - name: Make .deb package and tar.gz
+        run: |
+          VERSION=$(grep -E '^version:' pubspec.yaml | head -1 | sed -E 's/^version:\s*([0-9]+\.[0-9]+\.[0-9]+).*/\1/')
+          echo "Version: $VERSION"
+          BUNDLE=build/linux/x64/release/bundle
+          mkdir -p dist
+          # tar.gz
+          cp -r "$BUNDLE" "EziBzi-$VERSION-linux"
+          tar -czf "dist/EziBzi-$VERSION-linux-x64.tar.gz" "EziBzi-$VERSION-linux"
+          rm -rf "EziBzi-$VERSION-linux"
+          # .deb
+          PKG=debroot
+          mkdir -p $PKG/DEBIAN $PKG/opt/ezibzi $PKG/usr/bin $PKG/usr/share/applications $PKG/usr/share/icons/hicolor/256x256/apps
+          cp -r "$BUNDLE"/* $PKG/opt/ezibzi/
+          ln -s /opt/ezibzi/ezibzi $PKG/usr/bin/ezibzi
+          cp assets/app_logo.png $PKG/usr/share/icons/hicolor/256x256/apps/ezibzi.png
+          cat > $PKG/usr/share/applications/io.github.fhasan07.ezibzi.desktop <<'DESKTOP'
+          [Desktop Entry]
+          Type=Application
+          Name=EziBzi
+          Comment=Make personalised documents from templates
+          Exec=/usr/bin/ezibzi
+          Icon=ezibzi
+          Terminal=false
+          Categories=Office;
+          StartupWMClass=io.github.fhasan07.ezibzi
+          DESKTOP
+          cat > $PKG/DEBIAN/control <<CONTROL
+          Package: ezibzi
+          Version: $VERSION
+          Section: office
+          Priority: optional
+          Architecture: amd64
+          Maintainer: S M Fuad Hasan <noreply@users.noreply.github.com>
+          Depends: libgtk-3-0, libsqlite3-0
+          Recommends: fonts-noto-core, fonts-crosextra-carlito, fonts-liberation, chromium | google-chrome-stable | chromium-browser | microsoft-edge-stable
+          Suggests: xclip, wl-clipboard
+          Description: Make personalised documents from templates
+           EziBzi fills {{Placeholder}} templates and makes DOCX and PDF files.
+           It works offline. A Chromium-based browser is needed only for PDF.
+          CONTROL
+          chmod 755 $PKG/opt/ezibzi/ezibzi
+          dpkg-deb --build --root-owner-group $PKG "dist/ezibzi_${VERSION}_amd64.deb"
+          dpkg-deb --info "dist/ezibzi_${VERSION}_amd64.deb"
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: EziBzi-linux
+          path: dist
+
   # Only this small job may create releases. It runs no third-party code.
   release:
-    needs: build
-    if: github.ref == 'refs/heads/main'
+    needs: [build, build-linux]
+    # The Windows build is required; the Linux build is optional, so a Linux
+    # problem never blocks the Windows release.
+    if: always() && needs.build.result == 'success' && github.ref == 'refs/heads/main'
     runs-on: windows-latest
     permissions:
       contents: write
@@ -104,6 +179,11 @@ jobs:
         with:
           name: EziBzi-windows
           path: dist
+      - uses: actions/download-artifact@v7
+        if: needs.build-linux.result == 'success'
+        with:
+          name: EziBzi-linux
+          path: dist-linux
       - name: Publish release for a new version
         shell: pwsh
         env:
@@ -116,10 +196,17 @@ jobs:
           $tag = "v$version"
           $existing = @(gh release list --limit 100 --json tagName --jq '.[].tagName')
           if ($LASTEXITCODE -ne 0) { throw 'Could not read the releases.' }
+          $linux = @()
+          if (Test-Path dist-linux) { $linux = @((Get-ChildItem dist-linux -File).FullName) }
           if ($existing -contains $tag) {
             Write-Host "$tag is already released. Raise the version in pubspec.yaml for a new one."
+            if ($linux.Count -gt 0) {
+              # Adds the Linux files to a release that was made without them.
+              gh release upload $tag $linux --clobber
+              if ($LASTEXITCODE -ne 0) { throw 'Could not add the Linux files.' }
+            }
           } else {
-            $files = (Get-ChildItem dist -File).FullName
+            $files = @((Get-ChildItem dist -File).FullName) + $linux
             gh release create $tag $files --title "EziBzi $version" --generate-notes --target $env:GITHUB_SHA
             if ($LASTEXITCODE -ne 0) { throw 'Could not create the release.' }
           }

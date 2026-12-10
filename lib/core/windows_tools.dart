@@ -1,5 +1,6 @@
-// Small helpers that use what Windows already has (PowerShell, Explorer, the
-// web browser), so that no extra package is needed.
+// Small helpers that use what the system already has, so that no extra package
+// is needed. Windows: PowerShell, Explorer, the web browser. Linux: xdg-open
+// and, for the clipboard, xclip (X11) or wl-clipboard (Wayland) if installed.
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -12,6 +13,7 @@ Future<ProcessResult> _powershell(String script) => Process.run(
 /// The picture on the clipboard (copied from Word, a browser, the Snipping
 /// Tool...) or the first picture file copied in Explorer. Null if there is none.
 Future<Uint8List?> clipboardImage() async {
+  if (Platform.isLinux) return _linuxClipboardImage();
   if (!Platform.isWindows) return null;
   final out = File('${Directory.systemTemp.path}\\ezibzi_clip_'
       '${DateTime.now().microsecondsSinceEpoch}.bin');
@@ -41,7 +43,9 @@ Future<Uint8List?> clipboardImage() async {
 /// Puts files on the clipboard so that they can be pasted (Ctrl+V) into an
 /// email, a chat or a folder.
 Future<bool> copyFilesToClipboard(List<String> paths) async {
-  if (!Platform.isWindows || paths.isEmpty) return false;
+  if (paths.isEmpty) return false;
+  if (Platform.isLinux) return _linuxCopyFiles(paths);
+  if (!Platform.isWindows) return false;
   try {
     final result = await _powershell(
         'Set-Clipboard -LiteralPath ${paths.map(_quote).join(',')}');
@@ -52,12 +56,70 @@ Future<bool> copyFilesToClipboard(List<String> paths) async {
 }
 
 /// Shows a file selected in its folder.
-Future<void> showInFolder(String path) =>
-    Process.start('explorer.exe', ['/select,$path']);
+Future<void> showInFolder(String path) {
+  if (Platform.isWindows) {
+    return Process.start('explorer.exe', ['/select,$path']);
+  }
+  // Linux file managers have no common "select this file" command, so the
+  // folder that holds the file is opened.
+  return Process.start('xdg-open', [File(path).parent.path]);
+}
 
 /// Opens a web address or a mailto: address with the default program.
-Future<void> openAddress(String address) =>
-    Process.start('rundll32', ['url.dll,FileProtocolHandler', address]);
+Future<void> openAddress(String address) => Platform.isWindows
+    ? Process.start('rundll32', ['url.dll,FileProtocolHandler', address])
+    : Process.start('xdg-open', [address]);
+
+bool get _wayland => (Platform.environment['WAYLAND_DISPLAY'] ?? '').isNotEmpty;
+
+Future<Uint8List?> _linuxClipboardImage() async {
+  final tools = [
+    if (_wayland) ['wl-paste', '--type', 'image/png'],
+    ['xclip', '-selection', 'clipboard', '-t', 'image/png', '-o'],
+    if (!_wayland) ['wl-paste', '--type', 'image/png'],
+  ];
+  for (final tool in tools) {
+    try {
+      final result =
+          await Process.run(tool.first, tool.sublist(1), stdoutEncoding: null);
+      final data = result.stdout;
+      if (result.exitCode == 0 && data is List<int> && data.isNotEmpty) {
+        return Uint8List.fromList(data);
+      }
+    } catch (_) {
+      // That program is not installed; try the next one.
+    }
+  }
+  return null;
+}
+
+/// Puts files on the clipboard in the form that Nautilus, Nemo, Thunar and
+/// other file managers paste.
+Future<bool> _linuxCopyFiles(List<String> paths) async {
+  final text =
+      'copy\n${[for (final p in paths) Uri.file(p).toString()].join('\n')}';
+  final tools = [
+    if (_wayland) ['wl-copy', '--type', 'x-special/gnome-copied-files'],
+    ['xclip', '-selection', 'clipboard', '-t', 'x-special/gnome-copied-files', '-i'],
+    if (!_wayland) ['wl-copy', '--type', 'x-special/gnome-copied-files'],
+  ];
+  for (final tool in tools) {
+    try {
+      final process = await Process.start(tool.first, tool.sublist(1));
+      process.stdout.drain<void>();
+      process.stderr.drain<void>();
+      process.stdin.write(text);
+      await process.stdin.close();
+      // These programs keep running in the background to hold the clipboard.
+      final code = await process.exitCode
+          .timeout(const Duration(seconds: 5), onTimeout: () => 0);
+      if (code == 0) return true;
+    } catch (_) {
+      // That program is not installed; try the next one.
+    }
+  }
+  return false;
+}
 
 /// Where the releases are published.
 const releaseApi =

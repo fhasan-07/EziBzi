@@ -62,6 +62,15 @@ class Home extends StatelessWidget {
               selectedIndex: state.page,
               onDestinationSelected: state.show,
               labelType: NavigationRailLabelType.all,
+              leading: Padding(
+                padding: const EdgeInsets.only(top: 12, bottom: 8),
+                child: Image.asset('assets/app_logo.png',
+                    width: 56,
+                    height: 56,
+                    semanticLabel: 'EziBzi',
+                    errorBuilder: (context, error, stack) =>
+                        const SizedBox(width: 56, height: 56)),
+              ),
               trailing: Column(mainAxisSize: MainAxisSize.min, children: [
                 IconButton(
                   tooltip: 'Light / dark theme',
@@ -75,6 +84,11 @@ class Home extends StatelessWidget {
                     context: context,
                     applicationName: 'EziBzi',
                     applicationVersion: appVersion,
+                    applicationIcon: Image.asset('assets/app_logo.png',
+                        width: 56,
+                        height: 56,
+                        errorBuilder: (context, error, stack) =>
+                            const SizedBox(width: 56, height: 56)),
                     applicationLegalese: 'Created by S M Fuad Hasan\n'
                         '© 2026 S M Fuad Hasan. MIT License.',
                     children: const [
@@ -110,7 +124,7 @@ class Home extends StatelessWidget {
 
 
 /// The version of this program. Keep it the same as in pubspec.yaml.
-const appVersion = '1.5.0';
+const appVersion = '1.5.1';
 
 /// "Check for updates" in the About window. It asks GitHub for the newest
 /// release and offers the download page; nothing is installed by itself.

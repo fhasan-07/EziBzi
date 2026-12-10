@@ -11,6 +11,17 @@ const imageMark = '\uFFFC';
 
 const latinFont = 'Calibri';
 const banglaFont = 'Nirmala UI'; // ships with Windows
+/// Used when a font is missing, as on Linux: Carlito looks like Calibri, and
+/// the Noto and Lohit fonts have Unicode Bangla.
+const fallbackFonts = [
+  'Carlito',
+  'Liberation Sans',
+  'Noto Sans Bengali',
+  'Noto Serif Bengali',
+  'Lohit Bengali',
+];
+const _cssFallback = "'Carlito','Liberation Sans','Noto Sans Bengali',"
+    "'Noto Serif Bengali','Lohit Bengali',sans-serif";
 /// Unicode Bangla fonts offered in the editor. Except Nirmala UI and Vrinda,
 /// they must be installed on the computer.
 const banglaFonts = [
@@ -480,7 +491,7 @@ String _htmlRun(Run r, PageSetup setup) {
   }
   final css = StringBuffer(
       "font-family:'${_x('${s['font'] ?? latinFont}')}',"
-      "'${_complexFont(s['font'])}';"
+      "'${_complexFont(s['font'])}',$_cssFallback;"
       'font-size:${_size(s)}pt;');
   if (s['bold'] == true) css.write('font-weight:bold;');
   if (s['italic'] == true) css.write('font-style:italic;');
@@ -580,10 +591,10 @@ String buildHtml(List<List<Para>> docs,
       'border-collapse:collapse}td{padding:0;vertical-align:top}'
       '.body{padding:0 ${setup.right}in 0 ${setup.left}in}'
       '.el{position:fixed;margin:0;white-space:pre-wrap;line-height:1.3;'
-      "font-family:'$latinFont','$banglaFont'}"
+      "font-family:'$latinFont','$banglaFont',$_cssFallback}"
       'ul,ol{margin:0;padding-left:36pt}'
       'p,li{margin:0 0 ${setup.spacingAfter}pt;white-space:pre-wrap;'
       'tab-size:36pt;overflow-wrap:break-word;'
-      "font-family:'$latinFont','$banglaFont';font-size:12pt}"
+      "font-family:'$latinFont','$banglaFont',$_cssFallback;font-size:12pt}"
       '</style>$body';
 }

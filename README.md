@@ -1,11 +1,29 @@
-# EziBzi 1.5.1
+# EziBzi 1.6.0
 
 Created by **S M Fuad Hasan**.
 
 A small offline app that makes personalised DOCX and PDF documents from
-templates with `{{Placeholders}}`. For Windows.
+templates with `{{Placeholders}}`. For Windows and Debian-based Linux
+(Ubuntu, Linux Mint and similar).
 
-**Status:** 1.5.0 changes still need testing on Windows.
+**Status:** 1.5.0 changes still need testing on Windows. The Linux version
+(1.6.0) is new and has not been tested on a real Linux PC yet.
+
+## New in 1.6.0
+Linux support. GitHub builds a `.deb` package and a `.tar.gz` for 64-bit Linux
+(Ubuntu 22.04+, Debian 12+, Linux Mint 21+).
+
+Install: `sudo apt install ./ezibzi_1.6.0_amd64.deb`, then open **EziBzi** from
+the menu or run `ezibzi`.
+
+- DOCX works without anything extra. PDF needs Chromium or Google Chrome
+  (Microsoft Edge or Brave also work): `sudo apt install chromium` (on Ubuntu,
+  Chromium may be a snap; that works too).
+- Recommended fonts: `sudo apt install fonts-noto-core fonts-crosextra-carlito fonts-liberation`.
+  Bangla needs a Unicode Bangla font such as Noto Sans Bengali.
+- Paste image and Share (copy file) need `xclip` (X11) or `wl-clipboard` (Wayland).
+- Data is kept in `~/.local/share/EziBzi`.
+- **Show in folder** opens the folder (Linux file managers cannot select a file).
 
 ## New in 1.5.1
 The EziBzi logo is shown in the app (side bar and About window). The website
@@ -95,12 +113,13 @@ Spreadsheet data and entered values are not saved by the app.
 - Paragraph spacing is one value for the whole template.
 - The editor is not a page view: sizes and line breaks differ from the output.
 - DOCX files do not contain fonts; another computer may substitute them.
-- PDF needs Microsoft Edge. SolaimanLipi, Kalpurush and Nikosh must be installed.
+- PDF needs Microsoft Edge (Windows) or Chromium/Chrome (Linux). On Windows SolaimanLipi, Kalpurush and Nikosh must be installed.
 - Excel: only the first sheet; formula cells count as empty; number formats such
   as leading zeros may be lost (store such cells as text).
 - Every placeholder needs a value.
 - The preview is approximate.
-- Android and Linux are not supported yet.
+- Android is not supported. Linux is new in 1.6.0 and only Debian-based 64-bit
+  systems are built.
 
 ## Release checklist
 - [ ] Bangla typing, cursor movement and deleting in the editor

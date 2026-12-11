@@ -165,6 +165,43 @@ jobs:
           name: EziBzi-linux
           path: dist
 
+  # Makes the .msix package for the Microsoft Store from the portable build.
+  # It uses only tools that are already on the runner (the Windows SDK) and
+  # runs no third-party code. The Store signs the package, so it is unsigned.
+  msix:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: EziBzi-windows
+          path: dist
+      - name: Build the MSIX package
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem dist -Filter 'EziBzi-*-portable.zip' | Select-Object -First 1
+          if (-not $zip) { throw 'The portable ZIP is missing.' }
+          $version = $zip.BaseName -replace '^EziBzi-', '' -replace '-portable$', ''
+          $storeVersion = "$version.0"
+          Expand-Archive $zip.FullName -DestinationPath stage -Force
+          if (-not (Test-Path stage/ezibzi.exe)) { throw 'ezibzi.exe is not in the package folder.' }
+          New-Item -ItemType Directory stage/Assets -Force | Out-Null
+          Copy-Item msix/Assets/*.png stage/Assets/
+          (Get-Content msix/AppxManifest.xml -Raw).Replace('@VERSION@', $storeVersion) | Set-Content stage/AppxManifest.xml -Encoding utf8
+          $tool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\makeappx.exe" |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $tool) { throw 'makeappx.exe was not found.' }
+          New-Item -ItemType Directory msix-out -Force | Out-Null
+          & $tool.FullName pack /d stage /p "msix-out/EziBzi-$storeVersion.msix" /o
+          if ($LASTEXITCODE -ne 0) { throw 'makeappx failed.' }
+      - uses: actions/upload-artifact@v6
+        with:
+          name: EziBzi-msix
+          path: msix-out
+
   # Only this small job may create releases. It runs no third-party code.
   release:
     needs: [build, build-linux]

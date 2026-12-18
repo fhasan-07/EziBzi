@@ -255,3 +255,55 @@ jobs:
             gh release create $tag $files --title "EziBzi $version" --generate-notes --target $env:GITHUB_SHA
             if ($LASTEXITCODE -ne 0) { throw 'Could not create the release.' }
           }
+
+  # Makes the apt repository files and adds them to the release, so Linux users
+  # can run "sudo apt install ezibzi". It needs the signing key in the secret
+  # APT_GPG_PRIVATE_KEY; without that secret this job does nothing.
+  apt-repo:
+    needs: [build-linux, release]
+    if: always() && needs.build-linux.result == 'success' && needs.release.result == 'success' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: EziBzi-linux
+          path: dist-linux
+      - name: Build and publish the apt repository
+        env:
+          APT_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if [ -z "$APT_KEY" ]; then
+            echo "No APT_GPG_PRIVATE_KEY secret, so the apt repository is not updated."
+            exit 0
+          fi
+          sudo apt-get install -y dpkg-dev
+          DEB=$(ls dist-linux/ezibzi_*_amd64.deb | head -1)
+          VERSION=$(basename "$DEB" | sed -E 's/^ezibzi_(.*)_amd64\.deb$/\1/')
+          mkdir repo
+          cp "$DEB" repo/
+          cd repo
+          dpkg-scanpackages --multiversion . /dev/null > Packages
+          gzip -9kn Packages
+          {
+            echo "Origin: EziBzi"
+            echo "Label: EziBzi"
+            echo "Suite: stable"
+            echo "Architectures: amd64"
+            echo "Date: $(date -Ru)"
+            echo "Description: EziBzi by S M Fuad Hasan"
+            echo "SHA256:"
+            for f in Packages Packages.gz; do
+              printf ' %s %s %s\n' "$(sha256sum "$f" | cut -d' ' -f1)" "$(stat -c %s "$f")" "$f"
+            done
+          } > Release
+          export GNUPGHOME="$(mktemp -d)"
+          echo "$APT_KEY" | gpg --batch --import
+          KEYID=$(gpg --batch --list-secret-keys --with-colons | awk -F: '/^sec/ {print $5; exit}')
+          gpg --batch --yes --pinentry-mode loopback --default-key "$KEYID" --clearsign -o InRelease Release
+          gpg --batch --yes --pinentry-mode loopback --default-key "$KEYID" -abs -o Release.gpg Release
+          gpg --batch --export "$KEYID" > ezibzi-archive-keyring.gpg
+          gh release upload "v$VERSION" Packages Packages.gz Release InRelease Release.gpg ezibzi-archive-keyring.gpg --clobber

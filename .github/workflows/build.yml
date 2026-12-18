@@ -10,6 +10,14 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+      # Some Windows runner images have no unzip, which the Flutter setup needs.
+      - name: Make sure unzip is available
+        shell: pwsh
+        run: |
+          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) {
+            choco install unzip -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'Could not install unzip.' }
+          }
       # Third-party action, fixed to one reviewed version (v2.23.0).
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
         with:

@@ -124,7 +124,7 @@ class Home extends StatelessWidget {
 
 
 /// The version of this program. Keep it the same as in pubspec.yaml.
-const appVersion = '1.6.0';
+const appVersion = '1.6.1';
 
 /// "Check for updates" in the About window. It asks GitHub for the newest
 /// release and offers the download page; nothing is installed by itself.
@@ -151,7 +151,9 @@ class _UpdateCheckState extends State<UpdateCheck> {
     setState(() {
       busy = false;
       if (release == null) {
-        message = 'Could not check. Connect to the internet and try again.';
+        message =
+            'Could not check. Connect to the internet and try again.'
+            '${lastCheckError.isEmpty ? '' : ' ($lastCheckError)'}';
       } else if (isNewer(release.version, appVersion)) {
         message = 'Version ${release.version} is available.';
         url = release.url;

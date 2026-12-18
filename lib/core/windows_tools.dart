@@ -122,8 +122,9 @@ Future<bool> _linuxCopyFiles(List<String> paths) async {
 }
 
 /// Where the releases are published.
+const releasesPage = 'https://github.com/fhasan-07/EziBzi/releases';
 const releaseApi =
-    'https://api.github.com/repos/fhasan-07/ezibzi/releases/latest';
+    'https://api.github.com/repos/fhasan-07/EziBzi/releases/latest';
 
 class Release {
   Release(this.version, this.url);
@@ -131,24 +132,62 @@ class Release {
   final String url;
 }
 
+/// Why the last update check failed (empty when it did not fail).
+String lastCheckError = '';
+
 /// The newest published version, or null when it cannot be reached.
+///
+/// It first reads where github.com/.../releases/latest points to. That is a
+/// normal web page and has no request limit. If that fails, the GitHub API is
+/// tried (it allows only 60 requests an hour for each internet address, which
+/// shared connections can use up).
 Future<Release?> latestRelease() async {
+  lastCheckError = '';
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
   try {
-    final request = await client.getUrl(Uri.parse(releaseApi));
-    request.headers.set('User-Agent', 'EziBzi');
-    request.headers.set('Accept', 'application/vnd.github+json');
-    final response = await request.close().timeout(const Duration(seconds: 15));
-    if (response.statusCode != 200) return null;
-    final body = await response.transform(utf8.decoder).join();
-    final json = jsonDecode(body) as Map<String, dynamic>;
-    final tag = (json['tag_name'] as String? ?? '').replaceFirst(RegExp('^[vV]'), '');
-    final url = json['html_url'] as String? ??
-        'https://github.com/fhasan-07/ezibzi/releases';
-    if (tag.isEmpty) return null;
-    return Release(tag, url);
-  } catch (_) {
-    return null;
+    try {
+      final request = await client.getUrl(Uri.parse('$releasesPage/latest'));
+      request.followRedirects = false;
+      request.headers.set('User-Agent', 'EziBzi');
+      final response =
+          await request.close().timeout(const Duration(seconds: 15));
+      await response.drain<void>();
+      final location = response.headers.value('location') ?? '';
+      final match = RegExp(r'/tag/([^/?#]+)').firstMatch(location);
+      if (response.statusCode >= 300 &&
+          response.statusCode < 400 &&
+          match != null) {
+        final tag = Uri.decodeComponent(match.group(1)!);
+        return Release(tag.replaceFirst(RegExp('^[vV]'), ''),
+            '$releasesPage/tag/${match.group(1)}');
+      }
+      lastCheckError = 'web page: HTTP ${response.statusCode}';
+    } catch (e) {
+      lastCheckError = 'web page: ${e.runtimeType}';
+    }
+    try {
+      final request = await client.getUrl(Uri.parse(releaseApi));
+      request.headers.set('User-Agent', 'EziBzi');
+      request.headers.set('Accept', 'application/vnd.github+json');
+      final response =
+          await request.close().timeout(const Duration(seconds: 15));
+      if (response.statusCode != 200) {
+        await response.drain<void>();
+        lastCheckError += '; API: HTTP ${response.statusCode}';
+        return null;
+      }
+      final body = await response.transform(utf8.decoder).join();
+      final json = jsonDecode(body) as Map<String, dynamic>;
+      final tag =
+          (json['tag_name'] as String? ?? '').replaceFirst(RegExp('^[vV]'), '');
+      final url = json['html_url'] as String? ?? releasesPage;
+      if (tag.isEmpty) return null;
+      lastCheckError = '';
+      return Release(tag, url);
+    } catch (e) {
+      lastCheckError += '; API: ${e.runtimeType}';
+      return null;
+    }
   } finally {
     client.close(force: true);
   }

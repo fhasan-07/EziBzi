@@ -14,6 +14,17 @@ Fix: **Check for updates** now reads the release page instead of the GitHub API
 (which can be refused when many people share one internet address), and shows the
 reason if the check still fails.
 
+## Install on Linux with apt
+Add the EziBzi repository once, then install and update like any other package
+(Ubuntu 22.04+, Debian 12+, Linux Mint 21+, 64-bit):
+
+    curl -fsSL https://github.com/fhasan-07/EziBzi/releases/latest/download/ezibzi-archive-keyring.gpg | sudo tee /usr/share/keyrings/ezibzi-archive-keyring.gpg > /dev/null
+    echo "deb [arch=amd64 signed-by=/usr/share/keyrings/ezibzi-archive-keyring.gpg] https://github.com/fhasan-07/EziBzi/releases/latest/download ./" | sudo tee /etc/apt/sources.list.d/ezibzi.list
+    sudo apt update
+    sudo apt install ezibzi
+
+Later, `sudo apt update && sudo apt upgrade` installs new versions.
+
 ## New in 1.6.0
 Linux support. GitHub builds a `.deb` package and a `.tar.gz` for 64-bit Linux
 (Ubuntu 22.04+, Debian 12+, Linux Mint 21+).

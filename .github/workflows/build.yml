@@ -301,8 +301,21 @@ jobs:
             done
           } > Release
           export GNUPGHOME="$(mktemp -d)"
-          echo "$APT_KEY" | gpg --batch --import
+          printf '%s\n' "$APT_KEY" | tr -d '\r' > "$GNUPGHOME/key.txt"
+          echo "Secret has $(wc -l < "$GNUPGHOME/key.txt") lines."
+          if head -1 "$GNUPGHOME/key.txt" | grep -q '^-----BEGIN PGP PRIVATE KEY BLOCK-----'; then
+            echo "Secret starts like a private key block."
+          else
+            echo "Secret does not start with the BEGIN PGP PRIVATE KEY BLOCK line."
+          fi
+          # Accepts the key as plain text, or as base64 of that text.
+          gpg --batch --import "$GNUPGHOME/key.txt" || base64 -d "$GNUPGHOME/key.txt" | gpg --batch --import || true
           KEYID=$(gpg --batch --list-secret-keys --with-colons | awk -F: '/^sec/ {print $5; exit}')
+          rm -f "$GNUPGHOME/key.txt"
+          if [ -z "$KEYID" ]; then
+            echo "::error::The secret APT_GPG_PRIVATE_KEY does not contain a usable private key. Export it again with: gpg --armor --export-secret-keys \"EziBzi Releases\" and paste everything from the BEGIN line to the END line."
+            exit 1
+          fi
           gpg --batch --yes --pinentry-mode loopback --default-key "$KEYID" --clearsign -o InRelease Release
           gpg --batch --yes --pinentry-mode loopback --default-key "$KEYID" -abs -o Release.gpg Release
           gpg --batch --export "$KEYID" > ezibzi-archive-keyring.gpg
